@@ -16,6 +16,21 @@ neoForge {
     }
 }
 
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = "Modrinth"
+                url = uri("https://api.modrinth.com/maven")
+            }
+        }
+
+        filter {
+            includeGroup("maven.modrinth")
+        }
+    }
+}
+
 dependencies {
 
     compileOnly("org.tukaani:xz:1.11")
@@ -26,6 +41,9 @@ dependencies {
     compileOnly("dev.engine-room.flywheel:flywheel-neoforge-api-${v.minecraft}:${v.flywheel}")
     compileOnly("com.tterrag.registrate:Registrate:${v.registrate}")
     compileOnly("mezz.jei:jei-${v.jeiMc}-common-api:${v.jei}")
+
+    compileOnly(files("C:/Users/rynos/Downloads/airwaves-1.21.1-0.0.1-build.126.jar"))
+    compileOnly("maven.modrinth:9eGKb6K1:iR08ksVF") // voicechat temp
 
     api("dev.ryanhcode.sable:sable-common-${v.minecraft}:${v.sable}") {
         exclude("foundry.veil")

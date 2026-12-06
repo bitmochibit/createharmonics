@@ -97,17 +97,17 @@ object AudioPlayerManager: ModEventHandler {
      */
     fun exists(id: String): Boolean = players.containsKey(id)
 
-    private fun notifyBlockUpdate(level: Level, pos: BlockPos) {
+    private fun invalidateSpatial() {
         if (players.isEmpty()) return
         for (player in players.values) {
-            player.spatial.notifyBlockUpdate(player, level, pos)
+            player.spatial.invalidate()
         }
     }
 
     override fun setupEvents() {
         eventService.onBlockNeighborNotify { level, pos, state ->
             if (!level.isClientSide) return@onBlockNeighborNotify
-            notifyBlockUpdate(level, pos)
+            invalidateSpatial()
         }
     }
 }

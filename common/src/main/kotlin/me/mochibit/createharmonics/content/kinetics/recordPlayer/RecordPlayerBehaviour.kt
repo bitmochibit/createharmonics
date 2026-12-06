@@ -3,11 +3,15 @@ package me.mochibit.createharmonics.content.kinetics.recordPlayer
 import com.simibubi.create.content.kinetics.belt.behaviour.DirectBeltInputBehaviour
 import com.simibubi.create.foundation.blockEntity.behaviour.BehaviourType
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour
-import com.simibubi.create.foundation.virtualWorld.VirtualRenderWorld
 import me.mochibit.createharmonics.audio.AudioPlayerManager
 import me.mochibit.createharmonics.audio.ClientPlaybackController
+import me.mochibit.createharmonics.audio.effect.environment.AcousticEnvironment
+import me.mochibit.createharmonics.audio.effect.environment.EnvironmentCache
 import me.mochibit.createharmonics.audio.instance.StreamingSoundInstance
 import me.mochibit.createharmonics.audio.player.*
+import me.mochibit.createharmonics.audio.remote.PlaybackSnapshot
+import me.mochibit.createharmonics.audio.remote.AudioEmitter
+import me.mochibit.createharmonics.audio.remote.AudioEmitters
 import me.mochibit.createharmonics.config.ServerConfig
 import me.mochibit.createharmonics.content.kinetics.recordPlayer.RecordPlayerBehaviour.RecordPlayerInventory.MAIN_RECORD_SLOT
 import me.mochibit.createharmonics.content.records.EtherealRecordItem
@@ -22,7 +26,6 @@ import net.minecraft.core.Direction
 import net.minecraft.core.HolderLookup
 import net.minecraft.core.particles.ItemParticleOption
 import net.minecraft.core.particles.ParticleTypes
-import net.minecraft.core.particles.ShriekParticleOption
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.sounds.SoundEvents
@@ -43,7 +46,7 @@ import kotlin.math.abs
  */
 class RecordPlayerBehaviour(
     val be: RecordPlayerBlockEntity,
-) : BlockEntityBehaviour(be), PlaybackSessionOwner {
+) : BlockEntityBehaviour(be), PlaybackSessionOwner, AudioEmitter {
     /**
      * Companion
      * Companion object — holds factory methods and constants for the enclosing class.
@@ -168,6 +171,28 @@ class RecordPlayerBehaviour(
     private var pendingRecordUse = false
     private var ticksSinceLastClockSave = 0
 
+    @Volatile
+    override var epoch = 0L
+        private set
+    override val isEmitting get() =
+        playbackState == PlaybackState.PLAYING && hasRecord() && recordPlayerUUID != null
+    override val position: Vec3 get() = Vec3.atCenterOf(be.blockPos)
+    override val pitch get() = currentPitch
+
+    override val sourceId: UUID get() = recordPlayerUUID ?: UUID(0L, 0L)
+    override val volume: Float
+        get() = when {
+            settings.isPowered -> settings.volume
+            settings.mode.isPause -> 0f
+            else -> 1f
+        }
+
+    private val envCache = EnvironmentCache()
+    override val environment: AcousticEnvironment
+        get() = (be.level as? ServerLevel)?.let { envCache.get(it, position) } ?: AcousticEnvironment.NONE
+
+    override fun snapshot() = PlaybackSnapshot(getRecord(), clock.currentPlaytime)
+
     private fun obtainAudioPlayer(): AudioPlayer? {
         val uuid = _recordPlayerUUID ?: return null
         val player = AudioPlayerManager.getOrCreate(
@@ -219,6 +244,7 @@ class RecordPlayerBehaviour(
         level.onServer { serverLevel ->
             clock.rate = currentPitch.toDouble()
             ensureUUID()
+            AudioEmitters.register(serverLevel, this)
             ensureSession()
             saveClockPeriodically()
 
@@ -491,6 +517,7 @@ class RecordPlayerBehaviour(
         if (playbackState == newState && !force) return
         val oldState = playbackState
         playbackState = newState
+        if (newState == PlaybackState.PLAYING && (oldState != PlaybackState.PLAYING || force)) epoch++
 
         when (newState) {
             PlaybackState.PAUSED -> {
@@ -522,7 +549,11 @@ class RecordPlayerBehaviour(
     override fun unload() {
         val uuidStr = recordPlayerUUID?.toString()
         if (uuidStr != null && be.isChunkUnloaded) {
-            be.onServer { PlaybackSessions.release(uuidStr); notifyStop() }
+            be.level?.onServer { serverLevel ->
+                PlaybackSessions.release(uuidStr)
+                notifyStop()
+                AudioEmitters.unregister(serverLevel, this)
+            }
             be.level?.onClient { _, _ -> AudioPlayerManager.release(uuidStr) }
         }
         contentService.invalidateBlockEntityStorage(be)
@@ -536,6 +567,7 @@ class RecordPlayerBehaviour(
             notifyStop()
             uuidStr?.let(PlaybackSessions::release)
             itemHandler.dropContents(serverLevel, be.blockPos)
+            AudioEmitters.unregister(serverLevel, this)
         }
         super.destroy()
     }

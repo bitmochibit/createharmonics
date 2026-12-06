@@ -1,9 +1,13 @@
 package me.mochibit.createharmonics.audio.player
 
+import com.simibubi.create.foundation.virtualWorld.VirtualRenderWorld
 import me.mochibit.createharmonics.audio.effect.EffectPreset
+import me.mochibit.createharmonics.audio.effect.environment.AcousticEnvironment
+import me.mochibit.createharmonics.config.ModConfigs
 import me.mochibit.createharmonics.foundation.supplier.values.FloatInterpolator
 import net.minecraft.core.BlockPos
 import net.minecraft.world.level.Level
+import org.joml.Vector3d
 import kotlin.time.Duration.Companion.seconds
 
 
@@ -19,49 +23,46 @@ class SpatialAudioController {
 
     val underwaterFilter = EffectPreset.UnderwaterFilter()
     val reverberator = EffectPreset.Reverberator()
+    private val presets: List<EffectPreset> = listOf(underwaterFilter, reverberator)
 
-    private val effectPresets: List<EffectPreset.AbstractEffectPreset> =
-        listOf(underwaterFilter, reverberator)
+    private val position = Vector3d()
+    private var local = AcousticEnvironment.NONE
+    private var lastApplied: AcousticEnvironment? = null
+    private var sampleCooldown = 0
 
-    /**
-     * Tick
-     *
-     * @param player
-     */
     fun tick(player: AudioPlayer) {
         val ctx = player.spatialContext ?: return
 
         masterPitch.setTarget(ctx.targetPitch())
         masterVolume.setTarget(ctx.targetVolume())
         masterRadius.setTarget(ctx.targetRadius())
-
         masterPitch.tick()
         masterVolume.tick()
         masterRadius.tick()
 
-        for (preset in effectPresets) {
-            preset.update(player)
+        ctx.mutatePosition(position)
+
+        if (--sampleCooldown <= 0) {
+            sampleCooldown = SAMPLE_INTERVAL_TICKS
+            sampleLocal(ctx)
+            lastApplied = null
         }
+
+        val env = local.merge(ctx.environment())
+        if (env != lastApplied) {
+            lastApplied = env
+            for (preset in presets) preset.apply(player, env)
+        }
+        for (preset in presets) preset.tick()
     }
 
-    /**
-     * Sends the block update
-     *
-     * @param player
-     * @param level
-     * @param pos
-     */
-    fun notifyBlockUpdate(player: AudioPlayer, level: Level, pos: BlockPos) {
-        for (preset in effectPresets) {
-            val radius = preset.externalUpdateRadius
-            if (radius <= 0f) continue
+    fun invalidate() { sampleCooldown = 0 }
 
-            val distSq = preset.currentPosition.distanceSquared(
-                pos.x + 0.5, pos.y + 0.5, pos.z + 0.5,
-            )
-            if (distSq <= radius * radius) {
-                preset.onExternalUpdate(player, level)
-            }
-        }
+    private fun sampleLocal(ctx: AudioSpatialContext) {
+        val level = ctx.level() ?: return
+        if (level is VirtualRenderWorld || !level.isClientSide) return
+        local = AcousticEnvironment.sample(level, position, ModConfigs.server.reverberatorScanRadius.get())
     }
+
+    private companion object { const val SAMPLE_INTERVAL_TICKS = 20 }
 }

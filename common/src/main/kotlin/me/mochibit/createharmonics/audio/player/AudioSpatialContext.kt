@@ -1,5 +1,6 @@
 package me.mochibit.createharmonics.audio.player
 
+import me.mochibit.createharmonics.audio.effect.environment.AcousticEnvironment
 import net.minecraft.world.level.Level
 import org.joml.Vector3d
 
@@ -42,6 +43,8 @@ interface AudioSpatialContext {
      * @return the level
      */
     fun level(): Level?
+
+    fun environment(): AcousticEnvironment = AcousticEnvironment.NONE
 }
 
 /**

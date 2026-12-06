@@ -8,6 +8,7 @@ import com.simibubi.create.content.redstone.analogLever.AnalogLeverBlock
 import com.simibubi.create.content.redstone.analogLever.AnalogLeverBlockEntity
 import com.simibubi.create.foundation.ponder.CreateSceneBuilder
 import me.mochibit.createharmonics.audio.effect.EffectPreset
+import me.mochibit.createharmonics.audio.effect.environment.ReverbBlocks
 import me.mochibit.createharmonics.content.kinetics.recordPlayer.andesiteJukebox.AndesiteJukeboxBlockEntity
 import me.mochibit.createharmonics.content.processing.recordPressBase.RecordPressBaseBlockEntity
 import me.mochibit.createharmonics.content.records.RecordType
@@ -382,9 +383,9 @@ object PonderScenes {
 
         val reverberatorBlockTypes =
             listOf(
-                EffectPreset.Reverberator.ROOM_INCREASERS_BLOCKS,
-                EffectPreset.Reverberator.DAMPING_INCREASERS_BLOCKS,
-                EffectPreset.Reverberator.WET_INCREASERS_BLOCKS,
+                ReverbBlocks.ROOM_INCREASERS,
+                ReverbBlocks.DAMPING_INCREASERS,
+                ReverbBlocks.WET_INCREASERS,
             )
 
         val typeMaxRow =

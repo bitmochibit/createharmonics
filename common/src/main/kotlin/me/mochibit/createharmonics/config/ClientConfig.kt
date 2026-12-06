@@ -11,9 +11,6 @@ import net.neoforged.neoforge.common.ModConfigSpec
  */
 object ClientConfig : ConfigBase() {
 
-    lateinit var reverberatorScanRadius: ConfigInt
-        private set
-
     lateinit var ytdlpOverrideArgs: CValue<String, ModConfigSpec.ConfigValue<String>>
         private set
 
@@ -41,7 +38,6 @@ object ClientConfig : ConfigBase() {
     override fun registerAll(builder: ModConfigSpec.Builder) {
         menuButtonsGroup(builder)
         audioSourceGroup(builder)
-        audioEffectsGroup(builder)
         libraryGroup(builder)
         debugGroup(builder)
         super.registerAll(builder)
@@ -108,19 +104,6 @@ object ClientConfig : ConfigBase() {
             )
     }
 
-    private fun audioEffectsGroup(builder: ModConfigSpec.Builder) {
-        group(1, "audio_effects", "Configuration for audio effects")
-
-        reverberatorScanRadius =
-            i(
-                5,
-                1,
-                30,
-                "reverberatorScanRadius",
-                "Radius within which reverberator blocks are detected to adjust the reverb effect.",
-                "Beware: higher values will impact performance.",
-            )
-    }
 
     private fun libraryGroup(builder: ModConfigSpec.Builder) {
         group(1, "library", "Configuration for external library management")

@@ -4,6 +4,7 @@ import com.simibubi.create.foundation.data.CreateRegistrate
 import com.simibubi.create.foundation.item.ItemDescription
 import com.simibubi.create.foundation.item.KineticStats
 import com.simibubi.create.foundation.item.TooltipModifier
+import me.mochibit.createharmonics.compat.ModCompats
 import me.mochibit.createharmonics.foundation.async.ModDispatchers
 import me.mochibit.createharmonics.foundation.err
 import me.mochibit.createharmonics.foundation.eventbus.AutoHandlerRegistrar
@@ -67,6 +68,7 @@ object CreateHarmonicsMod {
         ModDispatchers.setupEvents()
         AutoRegistrar.registerAll(RegistryPhase.COMMON)
         AutoHandlerRegistrar.registerAll()
+        ModCompats.airwavesCompat?.setupEvents()
     }
 }
 
