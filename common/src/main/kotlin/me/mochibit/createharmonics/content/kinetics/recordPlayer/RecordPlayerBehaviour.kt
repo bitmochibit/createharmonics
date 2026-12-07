@@ -12,6 +12,7 @@ import me.mochibit.createharmonics.audio.player.*
 import me.mochibit.createharmonics.audio.remote.PlaybackSnapshot
 import me.mochibit.createharmonics.audio.remote.AudioEmitter
 import me.mochibit.createharmonics.audio.remote.AudioEmitters
+import me.mochibit.createharmonics.audio.remote.toGlobal
 import me.mochibit.createharmonics.config.ServerConfig
 import me.mochibit.createharmonics.content.kinetics.recordPlayer.RecordPlayerBehaviour.RecordPlayerInventory.MAIN_RECORD_SLOT
 import me.mochibit.createharmonics.content.records.EtherealRecordItem
@@ -176,7 +177,11 @@ class RecordPlayerBehaviour(
         private set
     override val isEmitting get() =
         playbackState == PlaybackState.PLAYING && hasRecord() && recordPlayerUUID != null
-    override val position: Vec3 get() = Vec3.atCenterOf(be.blockPos)
+    private val localCenter get() = Vec3.atCenterOf(be.blockPos)
+
+    override val position: Vec3
+        get() = be.level?.toGlobal(localCenter) ?: localCenter
+
     override val pitch get() = currentPitch
 
     override val sourceId: UUID get() = recordPlayerUUID ?: UUID(0L, 0L)
@@ -189,7 +194,7 @@ class RecordPlayerBehaviour(
 
     private val envCache = EnvironmentCache()
     override val environment: AcousticEnvironment
-        get() = (be.level as? ServerLevel)?.let { envCache.get(it, position) } ?: AcousticEnvironment.NONE
+        get() = (be.level as? ServerLevel)?.let { envCache.get(it, localCenter) } ?: AcousticEnvironment.NONE
 
     override fun snapshot() = PlaybackSnapshot(getRecord(), clock.currentPlaytime)
 
@@ -552,10 +557,14 @@ class RecordPlayerBehaviour(
             be.level?.onServer { serverLevel ->
                 PlaybackSessions.release(uuidStr)
                 notifyStop()
-                AudioEmitters.unregister(serverLevel, this)
             }
             be.level?.onClient { _, _ -> AudioPlayerManager.release(uuidStr) }
         }
+
+        be.level?.onServer { it ->
+            AudioEmitters.unregister(it, this)
+        }
+
         contentService.invalidateBlockEntityStorage(be)
         super.unload()
     }

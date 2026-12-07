@@ -87,11 +87,20 @@ dependencies {
 
     compileOnly("mezz.jei:jei-${v.jeiMc}-neoforge:${v.jei}")
     runtimeOnly("mezz.jei:jei-${v.jeiMc}-neoforge:${v.jei}")
+//
+//    api("dev.ryanhcode.sable:sable-common-${v.minecraft}:${v.sable}") {
+//        exclude("foundry.veil")
+//        exclude("com.tterrag.registrate")
+//    }
 
-    api("dev.ryanhcode.sable:sable-common-${v.minecraft}:${v.sable}") {
-        exclude("foundry.veil")
-        exclude("com.tterrag.registrate")
+    implementation ("maven.modrinth:sable:2.0.6+mc1.21.1") {
+        exclude(group =  "cc.tweaked", module = "cc-tweaked-1.21.1-forge")
     }
+
+    implementation ("maven.modrinth:create-aeronautics:1.3.3+mc1.21.1") {
+        exclude(group= "cc.tweaked", module = "cc-tweaked-1.21.1-forge")
+    }
+
 
     compileOnly(commonProject)
     shadow("org.tukaani:xz:1.11")

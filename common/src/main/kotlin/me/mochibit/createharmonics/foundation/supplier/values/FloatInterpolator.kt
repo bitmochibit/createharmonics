@@ -65,6 +65,9 @@ class FloatInterpolator(
         target = value
     }
 
+    @Synchronized
+    fun snapToTarget() { current = target }
+
     /**
      * Tick
      *

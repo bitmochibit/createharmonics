@@ -25,10 +25,16 @@ class SpatialAudioController {
     val reverberator = EffectPreset.Reverberator()
     private val presets: List<EffectPreset> = listOf(underwaterFilter, reverberator)
 
+    // rough approximation of effect initialization time
+    private var warmup = 20
+    private var presetsSnapped = false
+
     private val position = Vector3d()
     private var local = AcousticEnvironment.NONE
     private var lastApplied: AcousticEnvironment? = null
     private var sampleCooldown = 0
+
+    private var seeded = false
 
     fun tick(player: AudioPlayer) {
         val ctx = player.spatialContext ?: return
@@ -36,6 +42,12 @@ class SpatialAudioController {
         masterPitch.setTarget(ctx.targetPitch())
         masterVolume.setTarget(ctx.targetVolume())
         masterRadius.setTarget(ctx.targetRadius())
+        if (!seeded) {
+            seeded = true
+            masterPitch.snapToTarget()
+            masterVolume.snapToTarget()
+            masterRadius.snapToTarget()
+        }
         masterPitch.tick()
         masterVolume.tick()
         masterRadius.tick()
@@ -52,7 +64,9 @@ class SpatialAudioController {
         if (env != lastApplied) {
             lastApplied = env
             for (preset in presets) preset.apply(player, env)
+            if (warmup > 0) for (preset in presets) preset.snap()
         }
+        if (warmup > 0) warmup--
         for (preset in presets) preset.tick()
     }
 

@@ -31,9 +31,17 @@ dependencies {
     compileOnly("dev.radioheads.airwaves:airwaves:1.21.1-0.0.1-build.143")
     compileOnly("maven.modrinth:9eGKb6K1:iR08ksVF") // voicechat temp
 
-    api("dev.ryanhcode.sable:sable-common-${v.minecraft}:${v.sable}") {
-        exclude("foundry.veil")
-        exclude("com.tterrag.registrate")
+//    api("dev.ryanhcode.sable:sable-common-${v.minecraft}:${v.sable}") {
+//        exclude("foundry.veil")
+//        exclude("com.tterrag.registrate")
+//    }
+
+    compileOnly ("maven.modrinth:sable:2.0.6+mc1.21.1") {
+        exclude(group =  "cc.tweaked", module = "cc-tweaked-1.21.1-forge")
+    }
+
+    compileOnly ("maven.modrinth:create-aeronautics:1.3.3+mc1.21.1") {
+        exclude(group= "cc.tweaked", module = "cc-tweaked-1.21.1-forge")
     }
 }
 

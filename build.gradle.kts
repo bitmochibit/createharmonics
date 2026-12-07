@@ -71,7 +71,7 @@ subprojects {
         exclusiveContent {
             forRepository {
                 maven {
-                    name = "RyanHCode Maven"
+                    name = "mainReleases"
                     url = uri("https://maven.ryanhcode.dev/releases")
                 }
             }

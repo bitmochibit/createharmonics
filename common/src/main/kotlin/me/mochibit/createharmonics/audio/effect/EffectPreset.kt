@@ -25,6 +25,7 @@ import kotlin.time.Duration.Companion.milliseconds
  *
  */
 sealed interface EffectPreset {
+    fun snap()
     fun apply(player: AudioPlayer, env: AcousticEnvironment)
 
     fun tick() {}
@@ -37,6 +38,11 @@ sealed interface EffectPreset {
 
         val cutoffFrequencyInterpolated = FloatInterpolator(20000f, 900.milliseconds)
         val resonanceInterpolated = FloatInterpolator(0.707f, 900.milliseconds)
+
+        override fun snap() {
+            cutoffFrequencyInterpolated.snapToTarget()
+            resonanceInterpolated.snapToTarget()
+        }
 
         override fun apply(player: AudioPlayer, env: AcousticEnvironment) {
             val (liquidCoveredFaces, isThick) = env.liquid
@@ -93,6 +99,7 @@ sealed interface EffectPreset {
         val dampingInterpolated = FloatInterpolator(BASE_DAMPING, 900.milliseconds)
         val wetMixInterpolated = FloatInterpolator(BASE_WET_MIX, 900.milliseconds)
 
+
         companion object {
             val effectScope: AudioEffect.Scope =
                 AudioEffect.Scope.register(AudioEffect.Scope.DefaultScope("reverberatorScope", 130))
@@ -103,6 +110,12 @@ sealed interface EffectPreset {
             private const val MAX_ROOM_SIZE = 0.95f
             private const val MAX_DAMPING = 1.0f
             private const val MAX_WET_MIX = 0.75f
+        }
+
+        override fun snap() {
+            roomSizeInterpolated.snapToTarget()
+            dampingInterpolated.snapToTarget()
+            wetMixInterpolated.snapToTarget()
         }
 
         override fun apply(player: AudioPlayer, env: AcousticEnvironment) {

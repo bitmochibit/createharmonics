@@ -6,6 +6,7 @@ import dev.radioheads.airwaves.network.RadioAudio
 import me.mochibit.createharmonics.audio.remote.AudioEmitter
 import me.mochibit.createharmonics.audio.remote.AudioEmitters
 import me.mochibit.createharmonics.audio.remote.SpatialSnapshot
+import me.mochibit.createharmonics.audio.remote.toGlobal
 import me.mochibit.createharmonics.foundation.network.packet.AudioChannelPacket
 import me.mochibit.createharmonics.foundation.services.eventService
 import me.mochibit.createharmonics.foundation.services.networkService
@@ -71,13 +72,14 @@ internal object AirwavesCompatImpl : AirwavesCompat {
         if (recording() && gain() > 0f) station().getOrNull() else null
 
     private fun emittersHeardBy(level: ServerLevel, mic: AudioRecorder): List<AudioEmitter> {
-        val capsule = mic.capsule()
+        val capsule = level.toGlobal(mic.capsule())
         val candidates = AudioEmitters.near(level, capsule, AudioRecorders.RANGE)
         if (candidates.isEmpty()) return emptyList()
 
+        val micPos = BlockPos.containing(level.toGlobal(Vec3.atCenterOf(mic.blockPos)))
         val shapes = AudioRecorders.shapes(level)
         return candidates.filter {
-            AudioRecorders.hears(shapes, capsule, mic.blockPos, it.position, BlockPos.containing(it.position))
+            AudioRecorders.hears(shapes, capsule, micPos, it.position, BlockPos.containing(it.position))
         }
     }
 

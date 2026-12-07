@@ -11,7 +11,13 @@ import dev.engine_room.flywheel.api.visualization.VisualizationContext
 import dev.engine_room.flywheel.api.visualization.VisualizationManager
 import me.mochibit.createharmonics.audio.AudioPlayerManager
 import me.mochibit.createharmonics.audio.ClientPlaybackController
+import me.mochibit.createharmonics.audio.effect.environment.AcousticEnvironment
+import me.mochibit.createharmonics.audio.effect.environment.EnvironmentCache
 import me.mochibit.createharmonics.audio.player.*
+import me.mochibit.createharmonics.audio.remote.AudioEmitter
+import me.mochibit.createharmonics.audio.remote.AudioEmitters
+import me.mochibit.createharmonics.audio.remote.PlaybackSnapshot
+import me.mochibit.createharmonics.audio.remote.toGlobal
 import me.mochibit.createharmonics.config.ModConfigs
 import me.mochibit.createharmonics.config.ServerConfig
 import me.mochibit.createharmonics.content.kinetics.recordPlayer.RecordPlayerBehaviour.RecordPlayerInventory.MAIN_RECORD_SLOT
@@ -31,6 +37,7 @@ import net.minecraft.core.HolderLookup
 import net.minecraft.core.particles.ItemParticleOption
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.nbt.CompoundTag
+import net.minecraft.server.level.ServerLevel
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.sounds.SoundSource
 import net.minecraft.world.entity.item.ItemEntity
@@ -39,6 +46,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties
 import net.minecraft.world.phys.Vec3
 import net.neoforged.neoforge.items.ItemHandlerHelper
 import net.neoforged.neoforge.items.wrapper.CombinedInvWrapper
+import java.util.UUID
 
 /**
  * Record player context data
@@ -57,6 +65,9 @@ class RecordPlayerContextData(
     animationSpeed: () -> Float,
     pitchCurve: () -> PitchCurve,
 ) : Stainable, StopAwareData, PlaybackSessionOwner {
+
+    var epoch = 0L
+    var emitter: AudioEmitter? = null
     override var isDirty = false
     override var stopMovingCalled = false
 
@@ -96,6 +107,52 @@ class RecordPlayerContextData(
         restartRequested = true
     }
 }
+
+class ContraptionAudioEmitter(
+    private val context: MovementContext,
+    private val data: RecordPlayerContextData,
+    override val sourceId: UUID,
+) : AudioEmitter {
+    private val level get() = context.world
+
+    override val epoch get() = data.epoch
+    override val isValid get() = data.contraptionAlive
+    override val isEmitting get() =
+        data.contraptionAlive &&
+                data.playbackState == PlaybackState.PLAYING &&
+                !data.heldItemStack.isEmpty &&
+                context.position != null
+
+    override val position: Vec3
+        get() = context.position?.let { level.toGlobal(it) } ?: Vec3.ZERO
+
+    override val pitch get() = data.pitchSupplier.getValue()
+    override val volume get() = with(data.settings) {
+        when {
+            isPowered -> volume
+            mode.isPause -> 0f
+            else -> 1f
+        }
+    }
+    private val envCache = EnvironmentCache()
+    private var lastEnv = AcousticEnvironment.NONE
+    private var lastEnvTick = -ENV_REFRESH_TICKS.toLong()
+
+    override val environment: AcousticEnvironment
+        get() {
+            val l = context.world as? ServerLevel ?: return AcousticEnvironment.NONE
+            val now = l.gameTime
+            if (now - lastEnvTick >= ENV_REFRESH_TICKS) {
+                lastEnvTick = now
+                lastEnv = context.position?.let { envCache.get(l, it) } ?: AcousticEnvironment.NONE
+            }
+            return lastEnv
+        }
+
+    private companion object { const val ENV_REFRESH_TICKS = 20 }
+    override fun snapshot() = PlaybackSnapshot(data.heldItemStack.copy(), data.clock.currentPlaytime)
+}
+
 
 /**
  * Record player movement behaviour
@@ -192,6 +249,13 @@ class RecordPlayerMovementBehaviour : SmartMovementBehaviour<RecordPlayerContext
         val data = getContextData(context)
         val session = data.session ?: return
 
+        val level = context.world as ServerLevel
+        val emitter = data.emitter ?: playerUuid(context)?.let {
+            ContraptionAudioEmitter(context, data, UUID.fromString(it))
+        }?.also { data.emitter = it } ?: return
+        AudioEmitters.register(level, emitter)
+
+
         val record = getRecordItem(context)
         if (!ItemStack.matches(record, data.heldItemStack)) {
             data.heldItemStack = record.copy()
@@ -224,6 +288,7 @@ class RecordPlayerMovementBehaviour : SmartMovementBehaviour<RecordPlayerContext
                 PlaybackState.PAUSED -> session.pause()
                 PlaybackState.STOPPED -> session.reset()
             }
+            if (to == PlaybackState.PLAYING && data.playbackState != PlaybackState.PLAYING) data.epoch++
             data.playbackState = to
         }
         if (data.playbackState == PlaybackState.PLAYING) session.resume()
@@ -274,7 +339,11 @@ class RecordPlayerMovementBehaviour : SmartMovementBehaviour<RecordPlayerContext
     }
 
     override fun stopMoving(context: MovementContext) {
-        context.world.onServer { getContextData(context).stopMovingCalled = true }
+        context.world.onServer { level ->
+            val data = getContextData(context)
+            data.stopMovingCalled = true
+            data.emitter?.let { AudioEmitters.unregister(level, it) }
+        }
     }
 
     private fun handleRecordUse(context: MovementContext) {
