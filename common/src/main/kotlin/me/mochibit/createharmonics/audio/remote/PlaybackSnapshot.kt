@@ -78,12 +78,8 @@ object AudioEmitters {
         byLevel[level.dimension()]?.remove(e)
     }
 
-    fun near(level: ServerLevel, center: BlockPos, reach: Int): List<AudioEmitter> =
-        byLevel[level.dimension()].orEmpty().filter {
-            if (!it.isEmitting) return@filter false
-            val p = BlockPos.containing(it.position)
-            abs(p.x - center.x) <= reach && abs(p.y - center.y) <= reach && abs(p.z - center.z) <= reach
-        }
+    fun near(level: ServerLevel, center: Vec3, range: Double): List<AudioEmitter> =
+        byLevel[level.dimension()].orEmpty().filter { it.isEmitting && it.position.closerThan(center, range) }
 
     fun clear() = byLevel.clear()
 }

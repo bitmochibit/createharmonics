@@ -71,20 +71,7 @@ sourceSets.main {
     kotlin.srcDir("src/generated/kotlin")
 }
 
-repositories {
-    exclusiveContent {
-        forRepository {
-            maven {
-                name = "Modrinth"
-                url = uri("https://api.modrinth.com/maven")
-            }
-        }
 
-        filter {
-            includeGroup("maven.modrinth")
-        }
-    }
-}
 
 dependencies {
     implementation("thedarkcolour:kotlinforforge-neoforge:${v.kotlinForNeoForge}")
@@ -95,8 +82,7 @@ dependencies {
     runtimeOnly("dev.engine-room.flywheel:flywheel-neoforge-${v.minecraft}:${v.flywheel}")
     implementation("com.tterrag.registrate:Registrate:${v.registrate}")
 
-    implementation(files("C:/Users/rynos/Downloads/airwaves-1.21.1-0.0.1-build.126.jar"))
-
+    implementation("dev.radioheads.airwaves:airwaves:1.21.1-0.0.1-build.143")
     implementation("maven.modrinth:9eGKb6K1:iR08ksVF") // voicechat temp
 
     compileOnly("mezz.jei:jei-${v.jeiMc}-neoforge:${v.jei}")

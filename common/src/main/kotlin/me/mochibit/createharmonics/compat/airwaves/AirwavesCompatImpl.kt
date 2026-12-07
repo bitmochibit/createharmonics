@@ -1,8 +1,8 @@
 package me.mochibit.createharmonics.compat.airwaves
 
-import dev.radioheads.airwaves.content.entity.block.MicrophoneBlockEntity
-import dev.radioheads.airwaves.network.Microphones
-import dev.radioheads.airwaves.network.RadioVoice
+import dev.radioheads.airwaves.api.audio.AudioRecorder
+import dev.radioheads.airwaves.network.AudioRecorders
+import dev.radioheads.airwaves.network.RadioAudio
 import me.mochibit.createharmonics.audio.remote.AudioEmitter
 import me.mochibit.createharmonics.audio.remote.AudioEmitters
 import me.mochibit.createharmonics.audio.remote.SpatialSnapshot
@@ -21,115 +21,95 @@ import kotlin.jvm.optionals.getOrNull
 
 internal object AirwavesCompatImpl : AirwavesCompat {
     private const val SCAN_TICKS = 5
-    private const val REACH = 2
+    private data class Key(val listener: UUID, val receiver: UUID, val source: UUID, val epoch: Long)
+    private class Track(val channel: UUID, var sent: SpatialSnapshot)
+    private val relays = HashMap<UUID, HashMap<Key, Track>>()
 
-    private data class Track(val listener: UUID, val channel: UUID, val source: UUID)
-
-    private class Relay {
-        val epochs = HashMap<UUID, Long>()
-        val tracks = HashMap<Track, SpatialSnapshot>()
-    }
-
-    private val relays = HashMap<UUID, Relay>()
-
-    private fun channelFor(base: UUID, source: UUID): UUID =
-        UUID.nameUUIDFromBytes("$base/$source".toByteArray())
-
-    private fun listen(level: ServerLevel, mic: MicrophoneBlockEntity) {
+    private fun listen(level: ServerLevel, mic: AudioRecorder) {
         val id = mic.id()
-        val station = mic.station().getOrNull() ?: return
-        val emitters =
-            if (mic.on() && mic.gain() > 0f) emittersNear(level, mic) else emptyList()
+        val station = mic.liveStation()
+        val emitters = if (station != null) emittersHeardBy(level, mic) else emptyList()
 
-        if (emitters.isEmpty()) {
-            relays.remove(id)?.let { stopAll(level.server, it) }
+        if (station == null || emitters.isEmpty()) {
+            relays.remove(id)?.let { closeAll(level.server, it) }
             return
         }
 
-        val relay = relays.getOrPut(id) { Relay() }
-        val live = emitters.associateBy { it.sourceId }
-
-        relay.epochs.entries.removeIf { (src, ep) ->
-            val e = live[src]
-            (e == null || e.epoch != ep).also { if (it) stopSource(level.server, relay, src) }
-        }
-        emitters.forEach { relay.epochs.putIfAbsent(it.sourceId, it.epoch) }
-
-        val feed = RadioVoice.feed(level, station.id(), id, mic.gain()).also { it.spoke() }
-        val reached = HashSet<Track>()
+        val tracks = relays.getOrPut(id) { HashMap() }
+        val feed = RadioAudio.feed(level, station.id(), id, mic.gain()).also { it.spoke() }
+        val reached = HashSet<Key>()
 
         for (d in feed.deliveries()) {
             if (d.squelched()) continue
             val listener = level.getPlayerByUUID(d.listener()) as? ServerPlayer ?: continue
-            val baseChannel = RadioVoice.channel(id, d.receiver())
             val radioLevel = quality(d) * d.gain()
 
             for (e in emitters) {
-                val track = Track(d.listener(), channelFor(baseChannel, e.sourceId), e.sourceId)
-                val pose = SpatialSnapshot(d.speaker(), radioLevel * e.volume, e.pitch, e.environment)
-                val prev = relay.tracks[track]
-                if (prev == null && pose.volume <= 0f) continue
-                reached += track
+                val key = Key(d.listener(), d.receiver(), e.sourceId, e.epoch)
+                val snapshot = SpatialSnapshot(d.speaker(), radioLevel * e.volume, e.pitch, e.environment)
+                val track = tracks[key]
 
-                when {
-                    prev == null -> {
-                        relay.tracks[track] = pose
-                        networkService.sendToPlayer(
-                            listener, AudioChannelPacket.start(track.channel, e.snapshot(), pose)
-                        )
-                    }
-                    pose.differsFrom(prev) -> {
-                        relay.tracks[track] = pose
-                        networkService.sendToPlayer(listener, AudioChannelPacket.update(track.channel, pose))
-                    }
+                if (track == null && snapshot.volume <= 0f) continue
+                reached += key
+
+                if (track == null) {
+                    val channel = UUID.randomUUID()
+                    tracks[key] = Track(channel, snapshot)
+                    send(listener, AudioChannelPacket.start(channel, e.snapshot(), snapshot))
+                } else if (snapshot.differsFrom(track.sent)) {
+                    track.sent = snapshot
+                    send(listener, AudioChannelPacket.update(track.channel, snapshot))
                 }
             }
         }
-        relay.tracks.keys.removeIf { (it !in reached).also { gone -> if (gone) stop(level.server, it) } }
-    }
-
-    private fun emittersNear(level: ServerLevel, mic: MicrophoneBlockEntity): List<AudioEmitter> {
-        val capsule = mic.capsule()
-        val candidates = AudioEmitters.near(level, BlockPos.containing(capsule), REACH)
-        if (candidates.isEmpty()) return emptyList()
-        val shapes = Microphones.shapes(level)
-        return candidates.filter {
-            val pos = BlockPos.containing(it.position)
-            Microphones.hears(shapes, capsule, mic.blockPos, Vec3.atCenterOf(pos), pos)
+        tracks.entries.removeIf { (key, track) ->
+            (key !in reached).also { if (it) stop(level.server, key.listener, track.channel) }
         }
     }
 
-    private fun quality(d: RadioVoice.Delivery) =
+    private fun AudioRecorder.liveStation() =
+        if (recording() && gain() > 0f) station().getOrNull() else null
+
+    private fun emittersHeardBy(level: ServerLevel, mic: AudioRecorder): List<AudioEmitter> {
+        val capsule = mic.capsule()
+        val candidates = AudioEmitters.near(level, capsule, AudioRecorders.RANGE)
+        if (candidates.isEmpty()) return emptyList()
+
+        val shapes = AudioRecorders.shapes(level)
+        return candidates.filter {
+            AudioRecorders.hears(shapes, capsule, mic.blockPos, it.position, BlockPos.containing(it.position))
+        }
+    }
+
+    private fun quality(d: RadioAudio.Delivery) =
         Mth.clamp(d.modulation().value().quality(d.marginDb()), 0f, 1f)
 
-    private fun stopSource(server: MinecraftServer, relay: Relay, source: UUID) {
-        relay.tracks.keys.removeIf { (it.source == source).also { match -> if (match) stop(server, it) } }
+    private fun send(player: ServerPlayer, packet: AudioChannelPacket) =
+        networkService.sendToPlayer(player, packet)
+
+    private fun stop(server: MinecraftServer, listener: UUID, channel: UUID) {
+        server.playerList.getPlayer(listener)?.let { send(it, AudioChannelPacket.stop(channel)) }
     }
 
-    private fun stopAll(server: MinecraftServer, relay: Relay) {
-        relay.tracks.keys.forEach { stop(server, it) }
-        relay.tracks.clear()
-        relay.epochs.clear()
-    }
-
-    private fun stop(server: MinecraftServer, t: Track) {
-        server.playerList.getPlayer(t.listener)?.let {
-            networkService.sendToPlayer(it, AudioChannelPacket.stop(t.channel))
-        }
-    }
+    private fun closeAll(server: MinecraftServer, tracks: Map<Key, Track>) =
+        tracks.forEach { (key, track) -> stop(server, key.listener, track.channel) }
 
     override fun setupEvents() {
-        eventService.onServerStopped { relays.clear(); AudioEmitters.clear() }
+        eventService.onServerStopped {
+            relays.clear()
+            AudioEmitters.clear()
+        }
 
         eventService.onServerTick { server ->
-            val scan = server.tickCount % SCAN_TICKS == 0
-            val listening = HashSet<UUID>()
-            for (level in server.allLevels) for (mic in Microphones.`in`(level)) {
-                listening += mic.id()
-                if (scan) listen(level, mic)
+            if (server.tickCount % SCAN_TICKS != 0) return@onServerTick
+
+            val seen = HashSet<UUID>()
+            for (level in server.allLevels) for (mic in AudioRecorders.`in`(level)) {
+                seen += mic.id()
+                listen(level, mic)
             }
-            relays.entries.removeIf { (id, relay) ->
-                (id !in listening).also { if (it) stopAll(server, relay) }
+            relays.entries.removeIf { (id, tracks) ->
+                (id !in seen).also { if (it) closeAll(server, tracks) }
             }
         }
     }

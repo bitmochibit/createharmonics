@@ -58,11 +58,21 @@ subprojects {
             url = uri("https://maven.parchmentmc.org")
         }
 
+        maven {
+            name = "Airwaves"
+            url = uri("https://dl.cloudsmith.io/public/wolfieboy09/airwave/maven/")
+        }
+
+        maven {
+            name = "VoiceChats"
+            url = uri("https://maven.maxhenkel.de/repository/public")
+        }
+
         exclusiveContent {
             forRepository {
                 maven {
-                    url = uri("https://maven.ryanhcode.dev/releases")
                     name = "RyanHCode Maven"
+                    url = uri("https://maven.ryanhcode.dev/releases")
                 }
             }
             filter {
@@ -70,6 +80,18 @@ subprojects {
                 includeGroup("dev.ryanhcode.sable-companion")
                 includeGroup("dev.eriksonn.aeronautics")
                 includeGroup("dev.simulated_team.simulated")
+            }
+        }
+
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "Modrinth"
+                    url = uri("https://api.modrinth.com/maven")
+                }
+            }
+            filter {
+                includeGroup("maven.modrinth")
             }
         }
     }
