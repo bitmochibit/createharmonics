@@ -17,6 +17,7 @@ import net.minecraft.core.registries.Registries
  */
 @AutoRegister
 object ModDataComponents : Registrable {
+    val AUDIO_NAME = ModRegistrate.dataComponent("audio_name", Codec.STRING)
     val RECORD_URL = ModRegistrate.dataComponent("record_url", Codec.STRING)
     val CRAFTED_WITH = ModRegistrate.dataComponent("crafted_with", Codec.STRING)
 

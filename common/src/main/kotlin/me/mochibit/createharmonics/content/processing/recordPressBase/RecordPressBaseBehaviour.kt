@@ -18,21 +18,12 @@ import net.minecraft.world.item.ItemStack
 /**
  * This behaviour handles:
  * - Accepting Ethereal Records from belt conveyors and other sources
- * - Assigning audio URLs to Ethereal Records
+ * - Assigning audio URLs (and names) to Ethereal Records
  * - Ejecting processed records back onto conveyors
- *
- * @constructor Creates a new RecordPressBaseBehaviour
- * @property be
  */
 class RecordPressBaseBehaviour(
     private val be: RecordPressBaseBlockEntity,
 ) : DepotLikeBehaviour(be) {
-    /**
-     * Companion
-     * Companion object — holds factory methods and constants for the enclosing class.
-     *
-     * @constructor Creates a new Companion
-     */
     companion object {
         @JvmStatic
         val BEHAVIOUR_TYPE = BehaviourType<RecordPressBaseBehaviour>()
@@ -41,13 +32,9 @@ class RecordPressBaseBehaviour(
     var config = RecordPressBaseConfiguration()
 
     /**
-     * Assigns an audio URL to an Ethereal Record item after processing is complete.
-     * This is called when the press finishes processing the item.
-     * The URL is selected from the list based on the selection mode:
-     * - Random mode: selects a random URL from the list
-     * - Ordered mode: cycles through URLs in order
-     *
-     * @param stack The item stack to assign the URL to
+     * Assigns an audio URL and name to an Ethereal Record item after processing is complete.
+     * - Random mode: selects a random entry from the list
+     * - Ordered mode: cycles through entries in order
      */
     private fun assignUrlToItem(stack: ItemStack) {
         val entries = config.entries
@@ -60,11 +47,14 @@ class RecordPressBaseBehaviour(
         config = config.copy(
             currentUrlIndex = if (config.randomMode) index else (index + 1) % entries.size,
         )
-        RecordUtilities.setAudioUrl(stack, entries[index].url)
+
+        val entry = entries[index]
+        RecordUtilities.setAudioUrl(stack, entry.url)
+        RecordUtilities.setAudioName(stack, (entry.title ?: entry.name)?.takeIf { it.isNotBlank() })
     }
 
     /**
-     * Selects a random index from the audioUrls list using weighted probability.
+     * Selects a random index using weighted probability.
      * If weights are not properly initialized, defaults to uniform distribution.
      */
     private fun selectWeightedRandomIndex(entries: List<RecordPressBaseConfiguration.AudioEntry>): Int {
@@ -118,11 +108,11 @@ class RecordPressBaseBehaviour(
                     putString("Url", e.url)
                     putFloat("Weight", e.weight)
                     e.name?.let { putString("Name", it) }
+                    e.title?.let { putString("Title", it) }
                 })
             }
         })
     }
-
 
     override fun read(compound: CompoundTag, registries: HolderLookup.Provider, clientPacket: Boolean) {
         super.read(compound, registries, clientPacket)
@@ -135,6 +125,7 @@ class RecordPressBaseBehaviour(
                         url = c.getString("Url"),
                         weight = c.getFloat("Weight"),
                         name = if (c.contains("Name")) c.getString("Name") else null,
+                        title = if (c.contains("Title")) c.getString("Title") else null,
                     )
                 }
 
@@ -149,6 +140,7 @@ class RecordPressBaseBehaviour(
                     )
                 }
             }
+
             else -> config.entries
         }
 
@@ -161,4 +153,3 @@ class RecordPressBaseBehaviour(
 
     override fun getType(): BehaviourType<*> = BEHAVIOUR_TYPE
 }
-

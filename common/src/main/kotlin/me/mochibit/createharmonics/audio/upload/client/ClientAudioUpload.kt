@@ -49,6 +49,9 @@ data class PreparedUpload(
     val sampleRate: Int,
     val cleanupDir: Path?,
 ) {
+    val displayTitle: String
+        get() = title?.takeIf { it.isNotBlank() }
+            ?: file.fileName.toString().substringBeforeLast('.')
     /**
      * Cleanup
      *
@@ -191,7 +194,7 @@ object ClientAudioUpload {
                 filename = up.file.fileName.toString(),
                 durationSeconds = up.durationSeconds,
                 sampleRate = up.sampleRate,
-                title = up.title,
+                title = up.displayTitle,
                 artist = up.artist,
             )
         )

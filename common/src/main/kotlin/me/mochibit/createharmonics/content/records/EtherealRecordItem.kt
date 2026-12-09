@@ -17,10 +17,8 @@ import net.minecraft.world.item.TooltipFlag
 /**
  * Ethereal record item
  *
- * @constructor
  * @property recordType the record type
  * @property brokenVariant the broken variant
- * @param props
  */
 class EtherealRecordItem(
     val recordType: RecordType,
@@ -33,12 +31,6 @@ class EtherealRecordItem(
         }
     },
 ) {
-    /**
-     * Companion
-     * Companion object — holds factory methods and constants for the enclosing class.
-     *
-     * @constructor Creates a new Companion
-     */
     companion object {
         val JUKEBOX_DISCS: List<Item> by lazy {
             BuiltInRegistries.ITEM
@@ -50,11 +42,6 @@ class EtherealRecordItem(
         }
     }
 
-    /**
-     * Returns `true` if record broken
-     *
-     * @return `true` if the condition holds, `false` otherwise
-     */
     fun isRecordBroken(): Boolean = brokenVariant
 
     override fun isDamageable(stack: ItemStack): Boolean = recordType.uses > 0 && !isRecordBroken()
@@ -79,6 +66,10 @@ class EtherealRecordItem(
         tooltipComponents: MutableList<Component>,
         isAdvanced: TooltipFlag,
     ) {
+        RecordUtilities.getAudioName(stack)?.let {
+            tooltipComponents.add(Component.literal(it).withStyle(ChatFormatting.GRAY))
+        }
+
         val player = Minecraft.getInstance().player ?: return
         if (!GogglesItem.isWearingGoggles(player)) return
 

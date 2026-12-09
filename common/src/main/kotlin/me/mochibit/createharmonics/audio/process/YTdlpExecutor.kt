@@ -183,6 +183,7 @@ object YTdlpExecutor {
             }
             addAll(listOf("-P", targetDir.toAbsolutePath().toString()))
             addAll(listOf("-o", "%(id)s.%(ext)s", "--restrict-filenames"))
+            add("--embed-metadata")
             addAll(listOf("--no-simulate", "--print", "after_move:%()j"))
             add("--")
             add(url)

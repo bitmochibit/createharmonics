@@ -4,31 +4,30 @@ import kotlinx.serialization.Serializable
 
 /**
  * Record press base configuration
- * Data class — a value holder; `equals`, `hashCode`, `toString` and `copy` are generated.
  *
- * @constructor Creates a new RecordPressBaseConfiguration
- * @property randomMode the random mode
+ * @property randomMode true for random selection, false for sequential
  * @property currentUrlIndex the current url index
- * @property entries
+ * @property entries the configured audio entries
  */
 @Serializable
 data class RecordPressBaseConfiguration(
-    /**
-     * True for random selection, false for sequential
-     */
     val randomMode: Boolean = false,
     val currentUrlIndex: Int = 0,
     val entries: List<AudioEntry> = emptyList(),
 ) {
     /**
      * Audio entry
-     * Data class — a value holder; `equals`, `hashCode`, `toString` and `copy` are generated.
      *
-     * @constructor Creates a new AudioEntry
-     * @property url
-     * @property weight
-     * @property name
+     * @property url url or server reference
+     * @property weight weight used in random mode
+     * @property name cached library name
+     * @property title custom name assigned to the record when pressed
      */
     @Serializable
-    data class AudioEntry(val url: String = "", val weight: Float = 1f, val name: String? = null)
+    data class AudioEntry(
+        val url: String = "",
+        val weight: Float = 1f,
+        val name: String? = null,
+        val title: String? = null,
+    )
 }

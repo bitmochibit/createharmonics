@@ -18,6 +18,9 @@ object RecordUtilities {
     private fun legacyUrl(stack: ItemStack): String? =
         stack.get(DataComponents.CUSTOM_DATA)?.copyTag()?.getString("audio_url")?.takeIf { it.isNotEmpty() }
 
+    private fun legacyName(stack: ItemStack): String? =
+        stack.get(DataComponents.CUSTOM_DATA)?.copyTag()?.getString("audio_name")?.takeIf { it.isNotEmpty() }
+
     /**
      * Returns the audio url
      *
@@ -54,6 +57,18 @@ object RecordUtilities {
         if (stack.item !is EtherealRecordItem) return
 
         stack.set(ModDataComponents.RECORD_URL, url)
+    }
+
+
+    fun setAudioName(stack: ItemStack, name: String?) {
+        if (stack.item !is EtherealRecordItem) return
+        stack.set(ModDataComponents.AUDIO_NAME, name)
+        if (name.isNullOrBlank()) stack.remove(ModDataComponents.AUDIO_NAME) else stack.set(ModDataComponents.AUDIO_NAME, name)
+    }
+
+    fun getAudioName(stack: ItemStack): String? {
+        if (stack.item !is EtherealRecordItem) return null
+        return stack.get(ModDataComponents.AUDIO_NAME) ?: legacyName(stack)
     }
 
     /**

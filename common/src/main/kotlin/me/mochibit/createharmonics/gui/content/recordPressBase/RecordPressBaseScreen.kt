@@ -3,15 +3,22 @@ package me.mochibit.createharmonics.gui.content.recordPressBase
 import com.simibubi.create.foundation.gui.AllGuiTextures
 import com.simibubi.create.foundation.gui.AllIcons
 import com.simibubi.create.foundation.gui.widget.IconButton
+import kotlinx.coroutines.Dispatchers
+import me.mochibit.createharmonics.audio.process.FFprobeExecutor
+import me.mochibit.createharmonics.audio.process.YTdlpExecutor
 import me.mochibit.createharmonics.audio.upload.AudioMetadata
+import me.mochibit.createharmonics.audio.upload.MAX_DISPLAY_NAME_LENGTH
 import me.mochibit.createharmonics.audio.upload.ServerAudioReference
 import me.mochibit.createharmonics.audio.upload.client.ClientAudioLibrary
 import me.mochibit.createharmonics.content.processing.recordPressBase.RecordPressBaseBlockEntity
 import me.mochibit.createharmonics.content.processing.recordPressBase.RecordPressBaseConfiguration
+import me.mochibit.createharmonics.foundation.async.modLaunch
+import me.mochibit.createharmonics.foundation.async.onClientThread
 import me.mochibit.createharmonics.foundation.extension.toMultilineComponent
 import me.mochibit.createharmonics.foundation.locale.ModLang
 import me.mochibit.createharmonics.foundation.network.packet.ConfigureRecordPressBasePacket
 import me.mochibit.createharmonics.foundation.registry.ModBlocks
+import me.mochibit.createharmonics.foundation.registry.ModIcons
 import me.mochibit.createharmonics.foundation.registry.ModPackets
 import me.mochibit.createharmonics.gui.ModGuiTexture
 import me.mochibit.createharmonics.gui.core.*
@@ -25,10 +32,12 @@ import me.mochibit.createharmonics.mixin.AbstractWidgetAccessor
 import net.createmod.catnip.gui.AbstractSimiScreen
 import net.createmod.catnip.gui.UIRenderHelper
 import net.createmod.catnip.gui.element.GuiGameElement
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.components.events.GuiEventListener
+import net.minecraft.network.chat.Component
 import net.minecraft.util.Mth
 import net.minecraft.world.item.ItemStack
 import org.lwjgl.glfw.GLFW
@@ -37,8 +46,7 @@ import java.util.*
 /**
  * Record press base screen
  *
- * @constructor Creates a new RecordPressBaseScreen
- * @property be
+ * @property be the block entity being configured
  */
 class RecordPressBaseScreen(
     private val be: RecordPressBaseBlockEntity,
@@ -46,12 +54,6 @@ class RecordPressBaseScreen(
     ModLang.translate("gui.record_press_base.title").component()
 ) {
 
-    /**
-     * Companion
-     * Companion object — holds factory methods and constants for the enclosing class.
-     *
-     * @constructor Creates a new Companion
-     */
     companion object {
         private const val SCROLL_AREA_X = 3
         private const val SCROLL_AREA_Y = 16
@@ -59,6 +61,9 @@ class RecordPressBaseScreen(
         private const val SCROLL_AREA_HEIGHT = 129
         private const val CARD_WIDTH = 180
         private const val CARD_HEADER_HEIGHT = 30
+
+        private const val CARD_HEIGHT = 56
+        private const val TITLE_ROW_Y = 28
         private const val CARD_PADDING = 4
         private const val CARD_SPACING = 10
         private const val URL_FIELD_WIDTH_RANDOM = 95
@@ -92,16 +97,30 @@ class RecordPressBaseScreen(
         private val initialUrl = initial.url
         var weight: Float = initial.weight.coerceIn(0f, 1f)
 
+        /**
+         * Press title
+         */
+        var title: String? = initial.title?.takeIf { it.isNotBlank() }
+
         private var linked: ServerAudioReference? = ServerAudioReference.parse(initialUrl)
+
+        /**
+         * Linked name (local audio library)
+         */
         private var linkedName: String? = initial.name
         private var applied: List<AudioMetadata>? = null
+
+        private var fetchToken = 0
+        private var wasTyping = false
+        private var lastHint: String? = null
 
         private val inputLazy = lazy {
             EntryScrollInput(font, 0, 0, URL_FIELD_WIDTH_SEQUENTIAL, URL_FIELD_HEIGHT, pickerConfig()).also {
                 if (linked == null) it.text = initialUrl
                 else it.busyLabel = linkedName
-                it.onUserTyped = { linked = null; linkedName = null }
+                it.onUserTyped = { fetchToken++; linked = null; linkedName = null }
                 it.onSelected = {
+                    fetchToken++
                     linked = selectedRef()
                     linkedName = it.selectedEntryIndex?.let { i -> applied?.getOrNull(i)?.displayName }
                 }
@@ -117,35 +136,60 @@ class RecordPressBaseScreen(
                 }
             }
         }
-        val boxes: Sequence<EditBox> get() = sequenceOf(weightBox)
+
+        val titleBox: EditBox by lazy {
+            newEditBox("title_input", maxLength = MAX_DISPLAY_NAME_LENGTH) {
+                value = this@Entry.title.orEmpty()
+                setResponder { this@Entry.title = it.trim().ifEmpty { null } }
+            }
+        }
+
+        val boxes: Sequence<EditBox> get() = sequenceOf(weightBox, titleBox)
 
         val typingInput: EntryScrollInput? get() = if (inputLazy.isInitialized() && input.isTyping) input else null
 
-        /**
-         * Tick
-         *
-         */
         fun tick() {
-            if (inputLazy.isInitialized()) input.tick()
+            if (inputLazy.isInitialized()) {
+                input.tick()
+                val typing = input.isTyping
+                if (wasTyping && !typing) fetchNameIfNeeded()
+                wasTyping = typing
+            }
+            updateTitleHint()
         }
 
-        /**
-         * Blur
-         *
-         */
         fun blur() {
             if (inputLazy.isInitialized()) input.blur()
+        }
+
+        private fun updateTitleHint() {
+            val hint = linkedName.orEmpty()
+            if (hint == lastHint) return
+            lastHint = hint
+            titleBox.setHint(Component.literal(hint).withStyle(ChatFormatting.DARK_GRAY))
+        }
+
+
+        private fun fetchNameIfNeeded() {
+            if (linked != null || linkedName != null) return
+            val url = input.text.trim()
+            if (!url.startsWith("http://") && !url.startsWith("https://")) return
+            // cancellation token
+            val token = ++fetchToken
+            modLaunch(Dispatchers.IO) {
+                val name = runCatching { YTdlpExecutor.extractAudioInfo(url).displayName }
+                    .recoverCatching { FFprobeExecutor.probeRaw(url).title ?: error("no title") }
+                    .getOrNull()
+                onClientThread {
+                    if (token == fetchToken && linked == null && input.text.trim() == url) linkedName = name
+                }
+            }
         }
 
         private fun selectedRef(): ServerAudioReference? =
             input.selectedEntryIndex?.let { applied?.getOrNull(it) }
                 ?.let { ServerAudioReference(localName, it.fileId) }
 
-        /**
-         * Handles the library
-         *
-         * @param list
-         */
         fun applyLibrary(list: List<AudioMetadata>) {
             if (list !== applied) {
                 applied = list
@@ -164,22 +208,13 @@ class RecordPressBaseScreen(
             }
         }
 
-        /**
-         * Converts the config
-         *
-         * @return the audio entry
-         */
         fun toConfig() = RecordPressBaseConfiguration.AudioEntry(
             url = currentUrl(),
             weight = weight,
             name = linkedName,
+            title = title,
         )
 
-        /**
-         * Current url
-         *
-         * @return the string
-         */
         fun currentUrl(): String =
             if (!inputLazy.isInitialized()) initialUrl else linked?.toString() ?: input.text.trim()
     }
@@ -201,7 +236,6 @@ class RecordPressBaseScreen(
             tooltipEmptyInstructions = pickerText("empty_instructions").toMultilineComponent(),
         ),
     )
-
 
     private fun newEditBox(langKey: String, maxLength: Int, configure: EditBox.() -> Unit) =
         EditBox(
@@ -237,6 +271,8 @@ class RecordPressBaseScreen(
     private lateinit var modeButton: IconButton
 
     private val cardTops = ArrayList<Int>()
+
+    private var editingBeforeClick: Set<Entry> = emptySet()
 
     private val allBoxes get() = entries.asSequence().flatMap { it.boxes }
     private fun urlInputWidth() = if (randomMode) URL_FIELD_WIDTH_RANDOM else URL_FIELD_WIDTH_SEQUENTIAL
@@ -398,7 +434,7 @@ class RecordPressBaseScreen(
 
     private fun GuiGraphics.renderCard(entry: Entry, index: Int, y: Int, area: ScrollScope): Int {
         val x = 20
-        val cardHeight = CARD_HEADER_HEIGHT + CARD_PADDING
+        val cardHeight = CARD_HEIGHT
         val width = urlInputWidth()
         val scope = CardScope(
             this, interactions,
@@ -411,6 +447,7 @@ class RecordPressBaseScreen(
 
         scope.decoration(0, 0) { gx, gy -> renderCardBackground(gx, gy, CARD_WIDTH, cardHeight) }
 
+        // remove
         scope.button(
             localX = CARD_WIDTH - 14,
             localY = 2,
@@ -419,6 +456,7 @@ class RecordPressBaseScreen(
             onClick = { removeEntry(entry) },
             z = 2f,
         )
+
         if (index > 0) {
             scope.button(
                 localX = CARD_WIDTH,
@@ -432,7 +470,7 @@ class RecordPressBaseScreen(
         if (index < entries.lastIndex) {
             scope.button(
                 localX = CARD_WIDTH,
-                localY = CARD_HEADER_HEIGHT - 4,
+                localY = CARD_HEIGHT - 8,
                 tooltip = ModLang.translate("gui.record_press_base.url_move_down").component(),
                 draw = { gx, gy -> AllGuiTextures.SCHEDULE_CARD_MOVE_DOWN.render(this, gx, gy) },
                 onClick = { moveEntry(entry, +1) },
@@ -458,6 +496,11 @@ class RecordPressBaseScreen(
             )
             linkArrowTextureLeft.render(this, dx + inputX - 10, dy + inputY)
             AllGuiTextures.SCHEDULE_CONDITION_RIGHT.render(this, dx + inputX + width, dy + inputY)
+            UIRenderHelper.drawStretched(
+                this, dx + inputX, dy + TITLE_ROW_Y, URL_FIELD_WIDTH_SEQUENTIAL, URL_FIELD_HEIGHT, 0,
+                AllGuiTextures.SCHEDULE_CONDITION_MIDDLE,
+            )
+            AllGuiTextures.SCHEDULE_CONDITION_RIGHT.render(this, dx + inputX + URL_FIELD_WIDTH_SEQUENTIAL, dy + TITLE_ROW_Y)
         }
 
         entry.input.let { input ->
@@ -469,6 +512,25 @@ class RecordPressBaseScreen(
                 z = 4f,
             )
         }
+
+        entry.titleBox.let { box ->
+            val w = URL_FIELD_WIDTH_SEQUENTIAL - 6
+            box.applyWidth(w)
+            (box as AbstractWidgetAccessor).setHeight(URL_FIELD_HEIGHT)
+            scope.editBox(
+                widget = box,
+                localX = inputX + 3,
+                localY = TITLE_ROW_Y + 4,
+                width = w,
+                height = URL_FIELD_HEIGHT,
+                mouseX = area.mouseX,
+                mouseY = area.mouseY,
+                partialTicks = area.partialTicks,
+                tooltip = lines("title_input_tooltip").styled(TooltipStyle.SimpleHeader),
+                z = 4f,
+            )
+        }
+
 
         if (randomMode) {
             val weightX = inputX + width + 10
@@ -504,40 +566,16 @@ class RecordPressBaseScreen(
         val z = 1
         poseScoped {
             UIRenderHelper.drawStretched(
-                this,
-                x,
-                y + 1,
-                cardWidth,
-                cardHeight - 2,
-                z,
-                AllGuiTextures.SCHEDULE_CARD_LIGHT
+                this, x, y + 1, cardWidth, cardHeight - 2, z, AllGuiTextures.SCHEDULE_CARD_LIGHT
             )
             UIRenderHelper.drawStretched(
-                this,
-                x + 1,
-                y,
-                cardWidth - 2,
-                cardHeight,
-                z,
-                AllGuiTextures.SCHEDULE_CARD_LIGHT
+                this, x + 1, y, cardWidth - 2, cardHeight, z, AllGuiTextures.SCHEDULE_CARD_LIGHT
             )
             UIRenderHelper.drawStretched(
-                this,
-                x + 1,
-                y + 1,
-                cardWidth - 2,
-                cardHeight - 2,
-                z,
-                AllGuiTextures.SCHEDULE_CARD_DARK
+                this, x + 1, y + 1, cardWidth - 2, cardHeight - 2, z, AllGuiTextures.SCHEDULE_CARD_DARK
             )
             UIRenderHelper.drawStretched(
-                this,
-                x + 2,
-                y + 2,
-                cardWidth - 4,
-                cardHeight - 4,
-                z,
-                AllGuiTextures.SCHEDULE_CARD_MEDIUM
+                this, x + 2, y + 2, cardWidth - 4, cardHeight - 4, z, AllGuiTextures.SCHEDULE_CARD_MEDIUM
             )
         }
     }
@@ -573,7 +611,6 @@ class RecordPressBaseScreen(
             texture.render(this, guiLeft - 14, 0)
         }
     }
-
 
     // helper
 
@@ -617,12 +654,11 @@ class RecordPressBaseScreen(
         return super.keyPressed(keyCode, scanCode, modifiers)
     }
 
-
     override fun charTyped(codePoint: Char, modifiers: Int): Boolean =
         focusedTarget()?.charTyped(codePoint, modifiers) ?: super.charTyped(codePoint, modifiers)
 
-
     override fun removed() {
+        entries.forEach { it.blur() } // commits a rename in progress
         ModPackets.sendToServer(
             ConfigureRecordPressBasePacket(
                 be.blockPos,
