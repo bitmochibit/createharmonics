@@ -63,12 +63,12 @@ class RecordPressBaseScreen(
         private const val CARD_HEADER_HEIGHT = 30
 
         private const val CARD_HEIGHT = 56
-        private const val TITLE_ROW_Y = 28
+        private const val TITLE_ROW_Y = 30
         private const val CARD_PADDING = 4
         private const val CARD_SPACING = 10
         private const val URL_FIELD_WIDTH_RANDOM = 95
         private const val URL_FIELD_WIDTH_SEQUENTIAL = 130
-        private const val URL_FIELD_HEIGHT = 16
+        private const val URL_FIELD_HEIGHT = 18
         private const val WEIGHT_FIELD_WIDTH = 30
     }
 
@@ -80,8 +80,16 @@ class RecordPressBaseScreen(
     private val sequentialModeTexture = ModGuiTexture("record_press_base", 224, 224, 16, 16)
     private val addTexture = ModGuiTexture("record_press_base", 79, 239, 16, 16)
     private val noteStripTexture = ModGuiTexture("record_press_base", 13, 237, 9, 18)
-    private val linkArrowTextureLeft = ModGuiTexture("record_press_base", 112, 239, 10, 16)
-    private val percentageLabelTextureLeft = ModGuiTexture("record_press_base", 113, 221, 8, 16)
+    private val linkArrowTextureLeft = ModGuiTexture("record_press_base", 111, 238, 11, 18)
+    private val percentageLabelTextureLeft = ModGuiTexture("record_press_base", 111, 219, 11, 18)
+
+    private val audioLabelTextureLeft = ModGuiTexture("record_press_base", 125, 219, 10, 18)
+
+    private val audioEntryLeft = ModGuiTexture("record_press_base", 144, 238, 3, 18)
+
+    private val audioEntryRight = ModGuiTexture("record_press_base", 148, 238, 3, 18)
+
+    private val audioEntryMiddle = ModGuiTexture("record_press_base", 123, 238, 1, 18)
 
     private val renderedItem = ItemStack(ModBlocks.RECORD_PRESS_BASE.get())
 
@@ -491,16 +499,26 @@ class RecordPressBaseScreen(
                 AllGuiTextures.SCHEDULE_STRIP_LIGHT
             )
             noteStripTexture.render(this, dx + 7, dy + CARD_SPACING)
-            UIRenderHelper.drawStretched(
-                this, dx + inputX, dy + inputY, width, URL_FIELD_HEIGHT, 0, AllGuiTextures.SCHEDULE_CONDITION_MIDDLE,
-            )
+
+            // entry bar
+
             linkArrowTextureLeft.render(this, dx + inputX - 10, dy + inputY)
-            AllGuiTextures.SCHEDULE_CONDITION_RIGHT.render(this, dx + inputX + width, dy + inputY)
+
+            UIRenderHelper.drawStretched(
+                this, dx + inputX, dy + inputY, width, URL_FIELD_HEIGHT, 0, audioEntryMiddle,
+            )
+
+            audioEntryRight.render(this, dx + inputX + width, dy + inputY)
+
+            // titlebar
+
             UIRenderHelper.drawStretched(
                 this, dx + inputX, dy + TITLE_ROW_Y, URL_FIELD_WIDTH_SEQUENTIAL, URL_FIELD_HEIGHT, 0,
-                AllGuiTextures.SCHEDULE_CONDITION_MIDDLE,
+                audioEntryMiddle,
             )
-            AllGuiTextures.SCHEDULE_CONDITION_RIGHT.render(this, dx + inputX + URL_FIELD_WIDTH_SEQUENTIAL, dy + TITLE_ROW_Y)
+            audioEntryRight.render(this, dx + inputX + URL_FIELD_WIDTH_SEQUENTIAL, dy + TITLE_ROW_Y)
+
+            audioLabelTextureLeft.render(this, dx + inputX - 7, dy + TITLE_ROW_Y)
         }
 
         entry.input.let { input ->
@@ -520,7 +538,7 @@ class RecordPressBaseScreen(
             scope.editBox(
                 widget = box,
                 localX = inputX + 3,
-                localY = TITLE_ROW_Y + 4,
+                localY = TITLE_ROW_Y + 5,
                 width = w,
                 height = URL_FIELD_HEIGHT,
                 mouseX = area.mouseX,
@@ -536,18 +554,18 @@ class RecordPressBaseScreen(
             val weightX = inputX + width + 10
             scope.decoration(0, 0, z = 3f) { dx, dy ->
                 UIRenderHelper.drawStretched(
-                    this, dx + weightX, dy + inputY, 25, URL_FIELD_HEIGHT, 0, AllGuiTextures.SCHEDULE_CONDITION_MIDDLE,
+                    this, dx + weightX, dy + inputY, 25, URL_FIELD_HEIGHT, 0, audioEntryMiddle,
                 )
                 percentageLabelTextureLeft.render(this, dx + weightX - 8, dy + inputY)
-                AllGuiTextures.SCHEDULE_CONDITION_RIGHT.render(this, dx + weightX + 25, dy + inputY)
+                audioEntryRight.render(this, dx + weightX + 25, dy + inputY)
             }
             entry.weightBox.let { box ->
-                box.applyWidth(WEIGHT_FIELD_WIDTH)
+                box.applyWidth(WEIGHT_FIELD_WIDTH-10)
                 (box as AbstractWidgetAccessor).setHeight(URL_FIELD_HEIGHT)
                 scope.editBox(
                     widget = box,
-                    localX = weightX + 3,
-                    localY = inputY + 4,
+                    localX = weightX + 5,
+                    localY = inputY + 5,
                     width = WEIGHT_FIELD_WIDTH,
                     height = URL_FIELD_HEIGHT,
                     mouseX = area.mouseX,
