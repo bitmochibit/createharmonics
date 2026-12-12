@@ -34,9 +34,11 @@ class ConfigureRecordPressBasePacket(
         val previous = be.configuration.entries.associateBy { it.url }
         val entries = configuration.entries.mapNotNull { it.sanitized(senderName, previous) }
 
-        be.configuration = configuration.copy(
-            entries = entries,
-            currentUrlIndex = configuration.currentUrlIndex.coerceIn(0, (entries.size - 1).coerceAtLeast(0)),
+        be.behaviour.updateConfigFromGui(
+            configuration.copy(
+                entries = entries,
+                currentUrlIndex = configuration.currentUrlIndex.coerceIn(0, (entries.size - 1).coerceAtLeast(0)),
+            )
         )
         be.sendData()
         be.setChanged()
@@ -50,11 +52,9 @@ class ConfigureRecordPressBasePacket(
         val ref = ServerAudioReference.parse(url) ?: return copy(weight = safeWeight, name = null)
 
         val known = previous[url]?.name
-        val resolved =
-            if (ref.owner == sender) {
-                AudioUploadServer.list(ref.owner)
-                    .firstOrNull { it.fileId == ref.fileId }?.displayName ?: known
-            } else known
+        val resolved = if (ref.owner == sender) {
+            AudioUploadServer.list(ref.owner).firstOrNull { it.fileId == ref.fileId }?.displayName ?: known
+        } else known
 
         return resolved?.let { copy(weight = safeWeight, name = it) }
     }

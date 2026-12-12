@@ -152,4 +152,11 @@ class RecordPressBaseBehaviour(
     }
 
     override fun getType(): BehaviourType<*> = BEHAVIOUR_TYPE
+
+    fun updateConfigFromGui(newConfig: RecordPressBaseConfiguration) {
+        val changed = if(newConfig == config) false else true
+        config = newConfig
+        if (changed)
+            returnOutputToInput { (it.item as? EtherealRecordItem)?.isRecordBroken()?.not() == true }
+    }
 }

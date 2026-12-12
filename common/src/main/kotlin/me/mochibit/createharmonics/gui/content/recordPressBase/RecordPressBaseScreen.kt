@@ -85,6 +85,8 @@ class RecordPressBaseScreen(
 
     private val audioLabelTextureLeft = ModGuiTexture("record_press_base", 125, 219, 10, 18)
 
+    private val audioLabelTextureRight = ModGuiTexture("record_press_base", 139, 219, 3, 18)
+
     private val audioEntryLeft = ModGuiTexture("record_press_base", 144, 238, 3, 18)
 
     private val audioEntryRight = ModGuiTexture("record_press_base", 148, 238, 3, 18)
@@ -236,10 +238,11 @@ class RecordPressBaseScreen(
         showPlaceholderEmpty = false,
         showPlaceholderHint = true,
         showTooltipHint = false,
+        requireCtrlToScroll = true,
         texts = EntryScrollInputConfig.Texts(
             placeholderHint = pickerText("placeholder_hint"),
             tooltipTitle = pickerText("title"),
-            tooltipScrollToSelect = pickerText("scroll_to_select"),
+            tooltipScrollToSelect = pickerText("tooltip_ctrl_scroll_to_select"),
             tooltipEmpty = pickerText("no_uploaded_audio"),
             tooltipEmptyInstructions = pickerText("empty_instructions").toMultilineComponent(),
         ),
@@ -516,7 +519,7 @@ class RecordPressBaseScreen(
                 this, dx + inputX, dy + TITLE_ROW_Y, URL_FIELD_WIDTH_SEQUENTIAL, URL_FIELD_HEIGHT, 0,
                 audioEntryMiddle,
             )
-            audioEntryRight.render(this, dx + inputX + URL_FIELD_WIDTH_SEQUENTIAL, dy + TITLE_ROW_Y)
+            audioLabelTextureRight.render(this, dx + inputX + URL_FIELD_WIDTH_SEQUENTIAL, dy + TITLE_ROW_Y)
 
             audioLabelTextureLeft.render(this, dx + inputX - 7, dy + TITLE_ROW_Y)
         }
@@ -537,7 +540,7 @@ class RecordPressBaseScreen(
             (box as AbstractWidgetAccessor).setHeight(URL_FIELD_HEIGHT)
             scope.editBox(
                 widget = box,
-                localX = inputX + 3,
+                localX = inputX + 12,
                 localY = TITLE_ROW_Y + 5,
                 width = w,
                 height = URL_FIELD_HEIGHT,

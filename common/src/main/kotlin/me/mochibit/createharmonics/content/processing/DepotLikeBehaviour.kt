@@ -307,6 +307,30 @@ abstract class DepotLikeBehaviour(
         return diff > -1 / 16f
     }
 
+    /**
+     * Attempts to move the whole output stack to the input stack
+     *
+     * @param filter
+     * @receiver
+     * @return `true` if the output item made into input again, `false` otherwise
+     */
+    fun returnOutputToInput(filter: (ItemStack) -> Boolean = { true }): Boolean {
+        if (heldItem != null) return false
+
+        for (slot in 0..<processingOutputBuffer.getSlots()) {
+            val stack = processingOutputBuffer.getStackInSlot(slot)
+            if (stack.isEmpty || !filter(stack)) continue
+
+            processingOutputBuffer.setStackInSlot(slot, ItemStack.EMPTY)
+            setCenteredHeldItem(TransportedItemStack(stack.copy()).apply {
+                angle = this.angle
+            })
+            blockEntity.notifyUpdate()
+            return true
+        }
+        return false
+    }
+
     private fun handleBeltFunnelOutput(): Boolean {
         val funnel = world.getBlockState(pos.above())
         val funnelFacing = AbstractFunnelBlock.getFunnelFacing(funnel)

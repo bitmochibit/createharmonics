@@ -9,6 +9,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.EditBox
+import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.resources.sounds.SimpleSoundInstance
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.MutableComponent
@@ -36,6 +37,7 @@ data class EntryScrollInputConfig(
     val showPlaceholderEmpty: Boolean = true,
     val showPlaceholderHint: Boolean = true,
     val showTooltipHint: Boolean = true,
+    val requireCtrlToScroll: Boolean = false,
     val texts: Texts = Texts(),
 ) {
     /**
@@ -58,6 +60,7 @@ data class EntryScrollInputConfig(
         // hover
         val tooltipTitle: Component = default("tooltip_title"),
         val tooltipScrollToSelect: Component = default("tooltip_scroll_to_select"),
+        val tooltipCtrlScrollToSelect: Component = default("tooltip_ctrl_scroll_to_select"),
         val tooltipHint: List<Component> = emptyList(),
 
         val tooltipEmpty: Component = default("tooltip_empty"),
@@ -287,6 +290,7 @@ class EntryScrollInput(
 
     override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
         if (!active || editing || entryNames.isEmpty()) return false
+        if (config.requireCtrlToScroll && !Screen.hasControlDown()) return false
         if (box.isFocused && box.value.isNotEmpty()) return false
         if (selected == null) {
             selected = 0
@@ -392,7 +396,8 @@ class EntryScrollInput(
             toolTip.add(it.plainCopy().withStyle { s: Style -> s.withColor(HINT_RGB.rgb) })
         }
         toolTip.add(
-            texts.tooltipScrollToSelect.plainCopy()
+            (if (config.requireCtrlToScroll) texts.tooltipCtrlScrollToSelect else texts.tooltipScrollToSelect)
+                .plainCopy()
                 .withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC)
         )
     }

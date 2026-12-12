@@ -22,7 +22,8 @@
     "SoundEngineAccessor",
     "SoundEngineMixin",
     "SoundManagerAccessor",
-    "SubMenuConfigScreenMixin"
+    "SubMenuConfigScreenMixin",
+    "stocknetwork.StockKeeperRequestScreenMixin"
   ],
   "server": [],
   "injectors": {

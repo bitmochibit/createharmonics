@@ -50,7 +50,7 @@
   "createharmonics.gui.record_press_base.refresh": "Refresh uploaded audio",
   "createharmonics.gui.record_press_base.scroll_input.title": "Uploaded audio",
   "createharmonics.gui.record_press_base.scroll_input.placeholder_hint": "Type an URL or select an audio",
-  "createharmonics.gui.record_press_base.scroll_input.scroll_to_select": "Scroll to select local audio or type an URL",
+  "createharmonics.gui.record_press_base.entry_scroll_input.tooltip_ctrl_scroll_to_select": "Hold [Ctrl] and Scroll to select local audio or type an URL",
   "createharmonics.gui.record_press_base.scroll_input.no_uploaded_audio": "No uploaded audio",
   "createharmonics.gui.record_press_base.scroll_input.empty_instructions": "Use an Amethyst Catalyst to upload local audio",
   "createharmonics.gui.main_menu.library_management_btn": "Library Management",
