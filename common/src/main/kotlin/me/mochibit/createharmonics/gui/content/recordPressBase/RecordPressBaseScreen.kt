@@ -230,7 +230,7 @@ class RecordPressBaseScreen(
     }
 
     private fun pickerText(key: String) =
-        ModLang.translate("gui.record_press_base.scroll_input.$key").component()
+        ModLang.translate("gui.record_press_base.entry_scroll_input.$key").component()
 
     private fun pickerConfig() = EntryScrollInputConfig(
         selfRenderTooltip = false,
@@ -242,7 +242,7 @@ class RecordPressBaseScreen(
         texts = EntryScrollInputConfig.Texts(
             placeholderHint = pickerText("placeholder_hint"),
             tooltipTitle = pickerText("title"),
-            tooltipScrollToSelect = pickerText("tooltip_ctrl_scroll_to_select"),
+            tooltipCtrlScrollToSelect = pickerText("tooltip_ctrl_scroll_to_select"),
             tooltipEmpty = pickerText("no_uploaded_audio"),
             tooltipEmptyInstructions = pickerText("empty_instructions").toMultilineComponent(),
         ),
