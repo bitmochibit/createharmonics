@@ -115,7 +115,7 @@ object RecordPlayback {
             { Ogg2PcmInputStream(soundEvent.getStreamDirectly(false).get()) },
             AudioInfo(
                 audioUrl = "stream",
-                durationSeconds = 1000,
+                durationSeconds = songData.lengthInSeconds.toInt(),
                 displayName = songData.description.getString(128),
                 sampleRate = sampleRate,
                 isLive = false,

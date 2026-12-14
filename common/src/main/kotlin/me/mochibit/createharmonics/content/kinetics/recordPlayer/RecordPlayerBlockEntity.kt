@@ -8,6 +8,7 @@ import com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollOp
 import dev.engine_room.flywheel.api.visualization.VisualizationManager
 import me.mochibit.createharmonics.config.ModStressConfig
 import me.mochibit.createharmonics.foundation.extension.lerpTo
+import me.mochibit.createharmonics.foundation.inventory.InventorySpec
 import me.mochibit.createharmonics.foundation.inventory.StorageInventory
 import net.createmod.catnip.math.AngleHelper
 import net.minecraft.core.BlockPos
@@ -33,6 +34,7 @@ abstract class RecordPlayerBlockEntity(
     type: BlockEntityType<*>,
     pos: BlockPos,
     state: BlockState,
+    val inventorySpec: InventorySpec = RecordPlayerBehaviour.RecordPlayerInventory.SpecBasis,
 ) : KineticBlockEntity(type, pos, state),
     Clearable {
     private companion object { const val DEGREES_PER_TICK_PER_RPM = 1f / 600f }

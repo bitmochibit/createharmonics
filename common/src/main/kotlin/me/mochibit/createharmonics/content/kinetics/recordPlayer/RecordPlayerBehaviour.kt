@@ -35,6 +35,7 @@ import net.minecraft.util.RandomSource
 import net.minecraft.world.entity.item.ItemEntity
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
+import net.minecraft.world.level.block.state.properties.DirectionProperty
 import net.minecraft.world.phys.Vec3
 import java.util.*
 import kotlin.math.abs
@@ -154,20 +155,28 @@ class RecordPlayerBehaviour(
     // Flag to request restart on next tick (for redstone looping)
     private var shouldRestartOnNextTick = false
 
-    val itemHandler = contentService.createInventoryFromSpec(RecordPlayerInventory.SpecBasis, onChange = { _: Int ->
-        val hasDisc = !getStackInSlot(MAIN_RECORD_SLOT).isEmpty
-        if (!hasDisc) {
-            this@RecordPlayerBehaviour.onAudioTitleUpdate("")
-        }
-        be.level?.setBlockAndUpdate(
-            be.blockPos,
-            be.blockState.setValue(RecordPlayerTrait.HAS_ETHEREAL_RECORD, hasDisc),
-        )
-        be.notifyUpdate()
-    }, onLoad = {
-        (0 until this.getSlots()).forEach { RecordUtilities.migrateLegacyUrl(getStackInSlot(it)) }
-        be.notifyUpdate()
-    })
+    @Volatile
+    var seekCount = 0L
+        private set
+
+    private var lastSeenSeek: Long? = null
+
+    val itemHandler by lazy {
+        contentService.createInventoryFromSpec(be.inventorySpec, onChange = { _: Int ->
+            val hasDisc = !getStackInSlot(MAIN_RECORD_SLOT).isEmpty
+            if (!hasDisc) {
+                this@RecordPlayerBehaviour.onAudioTitleUpdate("")
+            }
+            be.level?.setBlockAndUpdate(
+                be.blockPos,
+                be.blockState.setValue(RecordPlayerTrait.HAS_ETHEREAL_RECORD, hasDisc),
+            )
+            be.notifyUpdate()
+        }, onLoad = {
+            (0 until this.getSlots()).forEach { RecordUtilities.migrateLegacyUrl(getStackInSlot(it)) }
+            be.notifyUpdate()
+        })
+    }
 
     private var pendingRecordUse = false
     private var ticksSinceLastClockSave = 0
@@ -175,6 +184,9 @@ class RecordPlayerBehaviour(
     @Volatile
     override var epoch = 0L
         private set
+
+    private var lastEpoch = -1L
+
     override val isEmitting get() =
         playbackState == PlaybackState.PLAYING && hasRecord() && recordPlayerUUID != null
     private val localCenter get() = Vec3.atCenterOf(be.blockPos)
@@ -369,7 +381,9 @@ class RecordPlayerBehaviour(
         stack: ItemStack,
         level: ServerLevel,
     ) {
-        val facing = be.blockState.getValue(BlockStateProperties.FACING)
+        val facing = be.blockState.getOptionalValue(BlockStateProperties.FACING).orElse(
+            be.blockState.getOptionalValue(BlockStateProperties.HORIZONTAL_FACING).orElse(Direction.UP)
+        )
 
         val funnelResult =
             this.be.getBehaviour(DirectBeltInputBehaviour.TYPE)?.tryExportingToBeltFunnel(stack, facing.opposite, false)
@@ -518,6 +532,15 @@ class RecordPlayerBehaviour(
         updatePlaybackState(PlaybackState.PAUSED)
     }
 
+    fun seekTo(seconds: Double) {
+        if (!seconds.isFinite() || !hasRecord() || playbackState == PlaybackState.STOPPED) return
+        val wasPlaying = clock.isPlaying
+        clock.play(seconds.coerceAtLeast(0.0))
+        if (!wasPlaying) clock.pause()
+        seekCount++
+        be.notifyUpdate()
+    }
+
     private fun updatePlaybackState(newState: PlaybackState, force: Boolean = false) {
         if (playbackState == newState && !force) return
         val oldState = playbackState
@@ -599,6 +622,10 @@ class RecordPlayerBehaviour(
         compound.putLong("AudioPlayCount", audioPlayCount)
         compound.putBoolean("SpeedInterrupted", speedInterrupted)
         compound.putInt("RedstonePower", redstonePower)
+        compound.putLong("SeekCount", seekCount)
+
+        compound.putLong("Epoch", epoch)
+
         audioPlayingTitle?.let {
             compound.putString("AudioPlayingTitle", it)
         }
@@ -636,14 +663,33 @@ class RecordPlayerBehaviour(
             audioPlayingTitle = compound.getString("AudioPlayingTitle")
         }
 
+        if (compound.contains("SeekCount")) seekCount = compound.getLong("SeekCount")
+
         if (compound.contains(RecordPlayerNbtKeys.PLAYBACK_STATE)) {
             val newState = NBTHelper.readEnum(compound, RecordPlayerNbtKeys.PLAYBACK_STATE, PlaybackState::class.java)
             be.level?.onClient { level, _ ->
                 val player = obtainAudioPlayer() ?: return@onClient
                 if (newState == PlaybackState.PLAYING && getRecordItem() == null) return@onClient
+
+                val seekPending = lastSeenSeek?.let { it != seekCount } ?: false
+                lastSeenSeek = seekCount
+
                 RecordPlayerHooks.notifyClient(level, pos, newState == PlaybackState.PLAYING)
                 if (newState == PlaybackState.PAUSED) lastActiveVolume = currentVolume
-                ClientPlaybackController.apply(player, newState, level, ::getRecord, clock.currentPlaytime)
+
+                if (seekPending && newState != PlaybackState.STOPPED && player.state.value != PlayerState.STOPPED) {
+                    player.seek(clock.currentPlaytime)
+                    return@onClient
+                }
+
+                val newEpoch = if (compound.contains("Epoch")) compound.getLong("Epoch") else lastEpoch
+                val restartNeeded = lastEpoch != -1L &&
+                        newEpoch != lastEpoch &&
+                        newState == PlaybackState.PLAYING &&
+                        player.state.value == PlayerState.PLAYING
+                lastEpoch = newEpoch
+
+                ClientPlaybackController.apply(player, newState, level, ::getRecord, clock.currentPlaytime, restart = restartNeeded)
             }
             playbackState = newState
         }

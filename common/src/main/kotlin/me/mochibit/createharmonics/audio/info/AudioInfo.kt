@@ -1,16 +1,22 @@
 package me.mochibit.createharmonics.audio.info
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
 import me.mochibit.createharmonics.audio.process.FFprobeExecutor
 import me.mochibit.createharmonics.audio.process.YTdlpExecutor
 import me.mochibit.createharmonics.config.ClientConfig
+import me.mochibit.createharmonics.foundation.async.ClientCoroutineScope
 import me.mochibit.createharmonics.foundation.debug
 import java.net.URI
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.minutes
 
 /**
@@ -62,61 +68,48 @@ data class AudioInfo(
  */
 object AudioInfoCache {
     private val cache = ConcurrentHashMap<String, AudioInfo>()
+    private val inFlight = ConcurrentHashMap<String, Deferred<AudioInfo>>()
+    private val scope =
+        CoroutineScope(
+            ClientCoroutineScope.coroutineContext + SupervisorJob(ClientCoroutineScope.coroutineContext[Job]),
+        )
     private val CACHE_TTL_MS = 15.minutes.inWholeMilliseconds
 
-    /**
-     * Returns the audio info
-     * Suspending function — must be called from a coroutine or another suspending function.
-     *
-     * @param url
-     * @return the audio info
-     */
     suspend fun getAudioInfo(url: String): AudioInfo {
-        cache[url]?.let { entry ->
-            if (!isUrlStillValid(entry.audioUrl)) {
-                cache.remove(url)
-            } else if (System.currentTimeMillis() - entry.timestamp >= CACHE_TTL_MS) {
-                cache.remove(url)
-            } else {
-                return entry
-            }
-        }
+        cache[url]?.takeIf { it.isFresh() }?.let { return it }
+        cache.remove(url)
 
-        val extractedInfo = raceExtraction(url)
-        return extractedInfo.also { cache[url] = it }
+        return inFlight.computeIfAbsent(url) {
+            scope.async { raceExtraction(url) }
+                .also { d ->
+                    d.invokeOnCompletion { inFlight.remove(url) }
+                }
+        }.await()
     }
 
-    private suspend fun raceExtraction(rawUrl: String): AudioInfo =
-        coroutineScope {
-            var jobs: List<Deferred<Result<AudioInfo>>> =
-                listOf(
-                    async { runCatching { FFprobeExecutor.probe(rawUrl) } },
-                    async { runCatching { YTdlpExecutor.extractAudioInfo(rawUrl) } },
-                )
+    private fun AudioInfo.isFresh() =
+        System.currentTimeMillis() - timestamp < CACHE_TTL_MS && isUrlStillValid(audioUrl)
 
-            var lastFailure: Throwable? = null
+    private suspend fun raceExtraction(rawUrl: String): AudioInfo = coroutineScope {
+        var jobs = listOf(
+            async { runCatchingCancellable { FFprobeExecutor.probe(rawUrl) } },
+            async { runCatchingCancellable { YTdlpExecutor.extractAudioInfo(rawUrl) } },
+        )
+        var lastFailure: Throwable? = null
 
-            while (jobs.isNotEmpty()) {
-                val (finishedJob, result) =
-                    select {
-                        jobs.forEach { job -> job.onAwait { r -> job to r } }
-                    }
-
-                if (result.isSuccess) {
-                    jobs.filter { it !== finishedJob }.forEach { it.cancel() }
-                    return@coroutineScope result.getOrThrow()
-                }
-
-                lastFailure = result.exceptionOrNull()
-                if (ClientConfig.debugAudioPlayer.get()) {
-                    "[AUDIO PLAYER FAIL] extraction strategy failed for $rawUrl: ${lastFailure?.message ?: "no explicit cause"}"
-                        .debug()
-                }
-                jobs = jobs.filter { it !== finishedJob }
+        while (jobs.isNotEmpty()) {
+            val (done, result) = select { jobs.forEach { j -> j.onAwait { j to it } } }
+            result.onSuccess { info ->
+                jobs.forEach { if (it !== done) it.cancel() }
+                cache[rawUrl] = info
+                return@coroutineScope info
             }
-
-            throw lastFailure ?: IllegalStateException("Both extraction strategies failed for $rawUrl")
+            lastFailure = result.exceptionOrNull()
+            jobs = jobs - done
         }
+        throw lastFailure ?: IllegalStateException("All extraction strategies failed for $rawUrl")
+    }
+
 
     private fun isUrlStillValid(audioUrl: String): Boolean =
         try {
@@ -147,3 +140,12 @@ object AudioInfoCache {
      */
     fun size(): Int = cache.size
 }
+
+private inline fun <T> runCatchingCancellable(block: () -> T): Result<T> =
+    try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Result.failure(e)
+    }

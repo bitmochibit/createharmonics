@@ -48,6 +48,11 @@ class NeoforgeModEntryPoint(
 
             event.registerBlockEntity(
                 Capabilities.ItemHandler.BLOCK,
+                ModBlockEntities.BRASS_JUKEBOX.get(),
+            ) { be: RecordPlayerBlockEntity, _ -> be.itemHandler.asItemHandler() }
+
+            event.registerBlockEntity(
+                Capabilities.ItemHandler.BLOCK,
                 ModBlockEntities.RECORD_PRESS_BASE.get(),
             ) { be: RecordPressBaseBlockEntity, _ -> be.behaviour.itemHandler.asItemHandler() }
         }

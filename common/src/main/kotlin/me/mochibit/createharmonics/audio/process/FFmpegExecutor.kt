@@ -42,6 +42,10 @@ class FFmpegExecutor private constructor() {
         /** Extra minutes added per hour of seek offset, to account for DASH segment navigation. */
         private const val EXTRA_TIMEOUT_PER_SEEK_HOUR = 2L
 
+        private const val FALLBACK_USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
+                    "Chrome/131.0.0.0 Safari/537.36"
+
         /**
          * Use a managed FFmpeg process for creating an [InputStream] bound to a url.
          *
@@ -161,37 +165,25 @@ class FFmpegExecutor private constructor() {
                 add(FFMPEGProvider.getExecutablePath())
 
                 // <editor-fold desc="Input commands">
-                if (isNetwork && headers.isNotEmpty()) {
-                    if (headers.isNotEmpty()) {
-                        val headerString =
-                            buildString {
-                                headers.forEach { (key, value) ->
-                                    if (!key.equals("User-Agent", ignoreCase = true)) {
-                                        append(key).append(": ").append(value).append("\r\n")
-                                    }
-                                }
-                                append(
-                                    "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
-                                            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/93.0.4577.63 Safari/537.36",
-                                )
-                                append("\r\n")
-                            }
-                        add("-headers")
-                        add(headerString)
-                    }
-                }
-
                 if (isNetwork) {
+                    val userAgent = headers.entries
+                        .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }
+                        ?.value
+                        ?: FALLBACK_USER_AGENT
+                    add("-user_agent")
+                    add(userAgent)
+
+                    val otherHeaders = headers.filterKeys { !it.equals("User-Agent", ignoreCase = true) }
+                    if (otherHeaders.isNotEmpty()) {
+                        add("-headers")
+                        add(otherHeaders.entries.joinToString(separator = "") { (k, v) -> "$k: $v\r\n" })
+                    }
+
                     if (isLive) {
-                        add("-reconnect_streamed")
-                        add("1")
-    //                    add("-protocol_whitelist")
-    //                    add("file,http,https,tcp,tls,crypto,hls")
+                        add("-reconnect_streamed"); add("1")
                     } else {
-                        add("-reconnect")
-                        add("1")
-                        add("-reconnect_delay_max")
-                        add("30")
+                        add("-reconnect"); add("1")
+                        add("-reconnect_delay_max"); add("30")
                     }
                 }
 

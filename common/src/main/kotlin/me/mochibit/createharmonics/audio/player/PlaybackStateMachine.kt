@@ -157,7 +157,6 @@ class PlaybackStateMachine(
     }
 
     private suspend fun handleSeek(intent: PlayerIntent.Seek) {
-        actions.cancelLoading()
         if (actions.isSeekingDisabled()) return
         if (_state.value == PlayerState.PLAYING || _state.value == PlayerState.PAUSED) {
             actions.stopPlayback(isSeek = true)

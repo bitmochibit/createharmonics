@@ -52,6 +52,10 @@ class AudioPlayer(
     @Volatile
     var sharedTimeline: PlaytimeClock? = null
 
+    @Volatile
+    var durationSeconds: Double = 0.0
+        private set
+
     private val listening = AtomicBoolean(false)
 
     @Volatile
@@ -283,6 +287,7 @@ class AudioPlayer(
     }
 
     override suspend fun stopPlayback(isSeek: Boolean) {
+        if (!isSeek) durationSeconds = 0.0
         if (!isSeek && listening.compareAndSet(true, false)) notifier.listenerLeft()
         startPlaybackJob?.cancelAndJoin()
         startPlaybackJob = null
@@ -317,8 +322,9 @@ class AudioPlayer(
         consecutiveFailures.set(0)
         currentAudioEffectInputStream = intent.stream
         currentSoundInstance = intent.soundInstance
+        durationSeconds = if (intent.audioInfo.isLive) 0.0 else intent.audioInfo.durationSeconds.toDouble()
 
-        if (intent.audioInfo.isLive) isSeekingDisabled.set(true)
+        isSeekingDisabled.set(intent.audioInfo.isLive)
 
         localClock.play(if (intent.audioInfo.isLive) 0.0 else intent.atPos)
 

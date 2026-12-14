@@ -4,6 +4,7 @@ import com.simibubi.create.AllTags
 import com.simibubi.create.api.behaviour.display.DisplaySource.displaySource
 import com.simibubi.create.api.behaviour.movement.MovementBehaviour.movementBehaviour
 import com.simibubi.create.api.contraption.storage.item.MountedItemStorageType.mountedItemStorage
+import com.simibubi.create.content.logistics.packagerLink.LogisticallyLinkedBlockItem
 import com.simibubi.create.foundation.data.AssetLookup
 import com.simibubi.create.foundation.data.AssetLookup.customItemModel
 import com.simibubi.create.foundation.data.BlockStateGen
@@ -76,7 +77,7 @@ object ModBlocks : Registrable {
             .transform(mountedItemStorage(contentService.simpleRecordPlayerMountedStorage()))
             .transform(displaySource(ModDisplaySources.AUDIO_NAME))
             .transform(ModStressConfig.setImpact(1.0))
-            .item()
+            .item(::LogisticallyLinkedBlockItem)
             .tag(AllTags.AllItemTags.CONTRAPTION_CONTROLLED.tag)
             .transform(customItemModel())
             .register()
