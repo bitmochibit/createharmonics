@@ -199,14 +199,18 @@ class FFmpegExecutor private constructor() {
                 add("-nostdin")
                 // </editor-fold>
 
-                add("-i")
-                add(url)
-
-                // <editor-fold desc="Output commands">
                 if (seekSeconds > 0.0 && !isLive) {
                     add("-ss")
                     add(getSeekString(seekSeconds))
                 }
+                if (isNetwork) {
+                    add("-seekable"); add("1")
+                }
+
+                add("-i")
+                add(url)
+
+                // <editor-fold desc="Output commands">
 
                 add("-f")
                 add("s16le")

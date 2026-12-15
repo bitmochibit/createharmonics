@@ -23,6 +23,7 @@
     "SoundEngineMixin",
     "SoundManagerAccessor",
     "SubMenuConfigScreenMixin",
+    "resources.SplashManagerMixin",
     "stocknetwork.StockKeeperRequestScreenMixin"
   ],
   "server": [],

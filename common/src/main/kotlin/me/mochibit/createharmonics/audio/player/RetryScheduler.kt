@@ -60,18 +60,17 @@ class RetryScheduler(
      * Schedule retry
      *
      */
-    fun scheduleRetry() {
+    fun scheduleRetry(): Boolean {
         val currentAttempt = attempt.getAndIncrement()
         if (currentAttempt >= maxAttempts) {
             "Retry limit reached ($maxAttempts attempts), giving up.".info()
-            return
+            return false
         }
-
-        val delayDuration = nextDelay(currentAttempt)
         pendingJob = scope.launch(Dispatchers.Default) {
-            delay(delayDuration)
+            delay(nextDelay(currentAttempt))
             onRetry()
         }
+        return true
     }
 
     private fun nextDelay(attempt: Int): Duration {

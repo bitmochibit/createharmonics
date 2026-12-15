@@ -16,6 +16,21 @@ import java.util.concurrent.atomic.AtomicInteger
 typealias SoundInstanceFactory = AudioPlayer.(stream: java.io.InputStream) -> SoundInstance
 
 
+sealed interface PlaybackIssue {
+    /**
+     * A problem occurred with playback and fallback audio was used.
+     * @property details More detailed information about the fail, if present
+     */
+    data class FALLBACK_USED(val details: String?): PlaybackIssue
+
+    /**
+     * The playback failed so badly that attention to the console is required
+     */
+    object FAILED: PlaybackIssue
+
+}
+
+
 /**
  * Audio player
  *
@@ -31,6 +46,10 @@ class AudioPlayer(
         CoroutineScope(
             ClientCoroutineScope.coroutineContext + SupervisorJob(ClientCoroutineScope.coroutineContext[Job]),
         )
+
+    @Volatile
+    var issue: PlaybackIssue? = null
+        private set
 
     @Volatile
     private var currentAudioRequest: AudioRequest? = null
@@ -79,7 +98,7 @@ class AudioPlayer(
     private val streamLoader = StreamLoader(effectChain, soundInstanceFactory, this)
     private val stateMachine = PlaybackStateMachine(playerScope, this)
     private val retryScheduler =
-        RetryScheduler(scope = playerScope, onRetry = { stateMachine.send(PlayerIntent.Play(0.0)) })
+        RetryScheduler(scope = playerScope, onRetry = { stateMachine.send(PlayerIntent.Play(0.0, fromRetry = true)) })
     private val watchdog =
         PlaybackWatchdog(
             scope = playerScope,
@@ -192,6 +211,7 @@ class AudioPlayer(
     override fun setCurrentRequest(request: AudioRequest) {
         currentAudioRequest = request
         consecutiveFailures.set(0)
+        issue = null
     }
 
     override fun resetRetrySchedule() = retryScheduler.reset()
@@ -213,7 +233,15 @@ class AudioPlayer(
 
         startPlaybackJob =
             playerScope.launch(Dispatchers.IO) {
-                when (val result = streamLoader.load(request, resolvePosition)) {
+                val result = try {
+                    streamLoader.load(request, resolvePosition)
+                } catch(e: CancellationException) {
+                    throw e
+                } catch(e: Exception) {
+                    StreamLoadResult.Failed(details = e.message)
+                }
+
+                when (result) {
                     is StreamLoadResult.Ready -> {
                         if (!isActive) {
                             result.stream.close()
@@ -241,12 +269,14 @@ class AudioPlayer(
                             if (failures >= threshold) fallbackProvider?.invoke() else null
 
                         if (fallback != null) {
+                            issue = PlaybackIssue.FALLBACK_USED(result.details)
                             fallbackProvider = null
                             consecutiveFailures.set(0)
                             currentAudioRequest = fallback
                             stateMachine.send(PlayerIntent.StreamFailed(shouldDisableSeek = false, shouldRetry = false))
                             stateMachine.send(PlayerIntent.Play(0.0))
                         } else {
+                            if (failures >= threshold) issue = PlaybackIssue.FAILED
                             stateMachine.send(PlayerIntent.StreamFailed(result.shouldDisableSeek, result.shouldRetry))
                         }
                     }
@@ -309,16 +339,18 @@ class AudioPlayer(
         }
     }
 
-    override suspend fun failPlayback(
-        shouldDisableSeek: Boolean,
-        shouldRetry: Boolean,
-    ) {
+    override suspend fun failPlayback(shouldDisableSeek: Boolean, shouldRetry: Boolean) {
         stopPlayback()
         isSeekingDisabled.set(shouldDisableSeek)
-        if (shouldRetry) retryScheduler.scheduleRetry() else retryScheduler.reset()
+        val retrying = shouldRetry && retryScheduler.scheduleRetry()
+        if (!retrying) {
+            if (issue !is PlaybackIssue.FALLBACK_USED) issue = PlaybackIssue.FAILED
+            retryScheduler.reset()
+        }
     }
 
     override suspend fun applyStreamReady(intent: PlayerIntent.StreamReady) {
+        if (issue == PlaybackIssue.FAILED) issue = null
         consecutiveFailures.set(0)
         currentAudioEffectInputStream = intent.stream
         currentSoundInstance = intent.soundInstance

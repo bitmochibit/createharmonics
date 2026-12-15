@@ -7,6 +7,7 @@ import me.mochibit.createharmonics.audio.stream.AudioEffectInputStream
 import me.mochibit.createharmonics.audio.upload.client.AudioNotFoundException
 import me.mochibit.createharmonics.config.ClientConfig
 import me.mochibit.createharmonics.foundation.debug
+import me.mochibit.createharmonics.foundation.locale.ModLang
 import net.minecraft.client.resources.sounds.SoundInstance
 import java.io.InputStream
 import kotlin.coroutines.cancellation.CancellationException
@@ -55,6 +56,7 @@ sealed interface StreamLoadResult {
         val shouldDisableSeek: Boolean = false,
         val shouldRetry: Boolean = false,
         val permanent: Boolean = false,
+        val details: String? = null
     ) : StreamLoadResult
 }
 
@@ -93,10 +95,10 @@ class StreamLoader(
             throw e
         } catch (e: AudioNotFoundException) {
             logResolutionFailure(e)
-            return StreamLoadResult.Failed(permanent = true)
+            return StreamLoadResult.Failed(permanent = true, details = ModLang.translate("error.audio_not_found").string())
         } catch (e: Exception) {
             logResolutionFailure(e)
-            return StreamLoadResult.Failed()
+            return StreamLoadResult.Failed(shouldRetry = true, details = e.message)
         }
 
         return resolved.toLoadResult()

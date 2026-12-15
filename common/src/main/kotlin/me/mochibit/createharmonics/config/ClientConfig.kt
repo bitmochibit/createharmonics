@@ -50,7 +50,7 @@ object ClientConfig : ConfigBase() {
             i(
                 2,
                 0,
-                4,
+                5,
                 "mainMenuLibButtonRow",
                 "",
                 "Choose the menu row that the Lib Download menu button appears on in the main menu",

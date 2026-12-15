@@ -18,7 +18,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
 
 /**
- * Audio not found exception
+ * When using an audio reference from the server (for uploaded audios only!) and its missing, this exception will be thrown
  *
  * @constructor
  * @param ref

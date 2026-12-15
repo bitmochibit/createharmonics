@@ -210,7 +210,10 @@ class RecordPlayerBehaviour(
 
     override fun snapshot() = PlaybackSnapshot(getRecord(), clock.currentPlaytime)
 
-    private fun obtainAudioPlayer(): AudioPlayer? {
+    fun obtainAudioPlayer(): AudioPlayer? {
+        val level = be.level
+        if (level == null || !level.isClientSide) return null
+
         val uuid = _recordPlayerUUID ?: return null
         val player = AudioPlayerManager.getOrCreate(
             id = uuid.toString(),

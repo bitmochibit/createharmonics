@@ -117,7 +117,7 @@ class PlaybackStateMachine(
     }
 
     private suspend fun handlePlay(intent: PlayerIntent.Play) {
-        actions.resetRetrySchedule()
+        if (!intent.fromRetry) actions.resetRetrySchedule()
         when (_state.value) {
             PlayerState.PLAYING, PlayerState.LOADING -> return
 

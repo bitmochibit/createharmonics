@@ -1,16 +1,21 @@
 package me.mochibit.createharmonics.content.kinetics.recordPlayer
 
+import com.simibubi.create.api.equipment.goggles.IHaveHoveringInformation
 import com.simibubi.create.content.kinetics.base.KineticBlock
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity
 import com.simibubi.create.content.kinetics.belt.behaviour.DirectBeltInputBehaviour
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour
 import com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollOptionBehaviour
 import dev.engine_room.flywheel.api.visualization.VisualizationManager
+import me.mochibit.createharmonics.audio.player.AudioPlayer
+import me.mochibit.createharmonics.audio.player.PlaybackIssue
 import me.mochibit.createharmonics.config.ModStressConfig
 import me.mochibit.createharmonics.foundation.extension.lerpTo
 import me.mochibit.createharmonics.foundation.inventory.InventorySpec
 import me.mochibit.createharmonics.foundation.inventory.StorageInventory
+import net.createmod.catnip.lang.FontHelper
 import net.createmod.catnip.math.AngleHelper
+import net.minecraft.ChatFormatting
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.network.chat.Component
@@ -36,7 +41,9 @@ abstract class RecordPlayerBlockEntity(
     state: BlockState,
     val inventorySpec: InventorySpec = RecordPlayerBehaviour.RecordPlayerInventory.SpecBasis,
 ) : KineticBlockEntity(type, pos, state),
-    Clearable {
+    Clearable,
+    IHaveHoveringInformation
+{
     private companion object { const val DEGREES_PER_TICK_PER_RPM = 1f / 600f }
 
     lateinit var playerBehaviour: RecordPlayerBehaviour
@@ -139,6 +146,39 @@ abstract class RecordPlayerBlockEntity(
         )
         lastStressApplied = applied
         return applied
+    }
+
+
+    override fun addToTooltip(tooltip: MutableList<Component>, isPlayerSneaking: Boolean): Boolean {
+        val superTip = super<IHaveHoveringInformation>.addToTooltip(tooltip, isPlayerSneaking)
+        val issue = playerBehaviour.obtainAudioPlayer()?.issue ?: return superTip
+
+        val key = when (issue) {
+            is PlaybackIssue.FALLBACK_USED -> "createharmonics.hint.audio_fallback"
+            is PlaybackIssue.FAILED -> "createharmonics.hint.audio_failed"
+        }
+        tooltip.add(
+            Component.literal("    ")
+                .append(Component.translatable("$key.title")
+                .withStyle(ChatFormatting.GOLD)))
+
+        val message = FontHelper.cutTextComponent(
+            Component.translatable(key)
+            , FontHelper.Palette.GRAY_AND_WHITE)
+
+
+        if (issue is PlaybackIssue.FALLBACK_USED && !issue.details.isNullOrEmpty()) {
+            message.addAll(FontHelper.cutTextComponent(
+                Component.literal(issue.details)
+                , FontHelper.Palette.GRAY_AND_WHITE))
+        }
+
+        message.forEach {
+            tooltip.add(Component.literal("    ").append(it))
+        }
+
+
+        return true
     }
 
     val itemHandler: StorageInventory

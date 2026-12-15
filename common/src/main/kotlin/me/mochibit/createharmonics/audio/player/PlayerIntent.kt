@@ -19,6 +19,7 @@ sealed interface PlayerIntent {
      */
     data class Play(
         val initialPosition: Double,
+        val fromRetry: Boolean = false
     ) : PlayerIntent
 
     /**

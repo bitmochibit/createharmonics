@@ -92,7 +92,22 @@
   "createharmonics.gui.amethyst_catalyst.scroll_input.title": "Uploaded audio",
   "createharmonics.gui.amethyst_catalyst.scroll_input.scroll_to_select": "Scroll to select local audio or type an URL",
   "createharmonics.gui.amethyst_catalyst.scroll_input.no_uploaded_audio": "No saved audio",
-  "createharmonics.gui.amethyst_catalyst.scroll_input.empty_instructions": "Pick a file or write an URL to upload"
-
+  "createharmonics.gui.amethyst_catalyst.scroll_input.empty_instructions": "Pick a file or write an URL to upload",
+  "createharmonics.hint.audio_fallback.title": "Playback failure",
+  "createharmonics.hint.audio_fallback": "Something went wrong and fallback audio was used!",
+  "createharmonics.hint.audio_failed.title": "Catastrophic failure",
+  "createharmonics.hint.audio_failed": "This player just got nuked, please check the logs!",
+  "createharmonics.error.audio_not_found": "The uploaded audio is no longer existent!",
+  "createharmonics.audio_upload.error.non_reachable": "The block is too distant!",
+  "createharmonics.audio_upload.error.server_not_running": "The audio server is not running",
+  "createharmonics.audio_upload.error.audio_file_limit": "Uploaded file count limit reached!",
+  "createharmonics.audio_upload.error.block_busy": "The block is already being used!",
+  "createharmonics.audio_upload.error.file_too_large": "The file is too large!",
+  "createharmonics.audio_upload.error.file_not_found": "File not found",
+  "createharmonics.audio_upload.error.invalid_input": "Invalid input sent to the server!",
+  "createharmonics.audio_upload.error.unauthorized": "Unauthorized operation!",
+  "createharmonics.audio_upload.error.invalid_method": "Invalid method sent to the server!",
+  "createharmonics.audio_upload.error.quota_exceeded": "Uploaded file count limit reached!",
+  "createharmonics.audio_upload.error.internal_error": "Internal server error"
 }
 
