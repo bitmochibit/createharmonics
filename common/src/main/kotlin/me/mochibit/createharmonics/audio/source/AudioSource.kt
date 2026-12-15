@@ -14,4 +14,12 @@ sealed interface AudioSource {
      * @return the audio info
      */
     suspend fun resolveAudioInfo(): AudioInfo
+
+
+    /**
+     * If the audio source supports caching, this will invalidate the stale audio info
+     *
+     * @param stale
+     */
+    fun invalidateAudioInfo(stale: AudioInfo){}
 }

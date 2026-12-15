@@ -127,6 +127,10 @@ object AudioInfoCache {
             true
         }
 
+    fun invalidate(url: String, stale: AudioInfo) {
+        cache.remove(url, stale)
+    }
+
     /**
      * Removes
      *

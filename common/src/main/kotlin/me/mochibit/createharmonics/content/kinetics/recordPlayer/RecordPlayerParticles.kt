@@ -1,5 +1,6 @@
 package me.mochibit.createharmonics.content.kinetics.recordPlayer
 
+import com.simibubi.create.content.logistics.packagerLink.WiFiParticle
 import me.mochibit.createharmonics.audio.player.PlayerState
 import net.minecraft.core.BlockPos
 import net.minecraft.core.particles.ParticleTypes
@@ -27,9 +28,13 @@ object RecordPlayerParticles {
      */
     fun emitStatic(level: Level, state: PlayerState, blockPos: BlockPos) {
         val pos = Vec3.atBottomCenterOf(blockPos).add(0.0, 1.2, 0.0)
+        val pos2 = Vec3.atBottomCenterOf(blockPos).add(0.0, .5, 0.0)
         val d = Random.nextInt(4) / 24.0
         when (state) {
-            PlayerState.LOADING -> shriek(level, pos)
+            PlayerState.LOADING -> level.addParticle(
+                WiFiParticle.Data(),
+                pos2.x, pos2.y, pos2.z, 1.0, 1.0, 1.0
+            )
             PlayerState.PLAYING -> level.addParticle(
                 ParticleTypes.NOTE,
                 pos.x + d, pos.y + d, pos.z + d, Random.nextDouble(), 0.0, 0.0)

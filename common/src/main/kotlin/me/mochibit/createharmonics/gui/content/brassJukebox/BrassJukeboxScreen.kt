@@ -55,20 +55,17 @@ class BrassJukeboxScreen(
         const val NAME_W = 100
         const val NAME_CENTER_X = 105
         const val NAME_COLOR = 0x592424
-        const val PLAY_X = 150
-        const val EJECT_X = 172
-        const val BUTTON_Y = 8
+        const val PLAY_X = 7
+        const val EJECT_X = 150
+        const val BUTTON_Y = 21
 
         const val REMOTE_TINT = 0x665C8DFF
         const val PENDING_TINT = 0x88FFC74A.toInt()
         const val SELECTED_OUTLINE = 0xFFFFFFFF.toInt()
         const val PLAYING_OUTLINE = 0xFF55FF55.toInt()
         const val PLAYER_SLOT = 0
-
-        const val SEEK_Y = 32
-        const val SEEK_BAR_X = 44
-        const val SEEK_MID_COUNT = 8
-        const val SEEK_BAR_W = 9 + SEEK_MID_COUNT * 13 + 9
+        const val SEEK_MID_COUNT = 9
+        const val SEEK_BAR_W = 9 + SEEK_MID_COUNT * 12 + 9+1
         const val SEEK_HOLD_TICKS = 10
     }
 
@@ -76,6 +73,8 @@ class BrassJukeboxScreen(
     private val body = ModGuiTexture("brass_jukebox", 17, 41, 208, 20)
     private val footer = ModGuiTexture("brass_jukebox", 16, 63, 218, 46)
     private val entrySlot = ModGuiTexture("brass_jukebox", 15, 143, 18, 18)
+
+    private val editName = ModGuiTexture("brass_jukebox", 224, 128, 13, 13)
 
     private val seekOffL = ModGuiTexture("brass_jukebox", 201, 209, 9, 5)
     private val seekOffM = ModGuiTexture("brass_jukebox", 211, 209, 13, 5)
@@ -90,8 +89,8 @@ class BrassJukeboxScreen(
     private var seekHold = 0
     private var heldFraction = 0f
 
-    private val seekBarX get() = guiLeft + SEEK_BAR_X
-    private val seekBarY get() = footerY + SEEK_Y
+    private val seekBarX get() = guiLeft + 42
+    private val seekBarY get() = footerY + 6
 
     private val be get() = menu.contentHolder
 
@@ -149,7 +148,7 @@ class BrassJukeboxScreen(
         }
         addRenderableWidget(searchBox)
 
-        nameBox = EditBox(NoShadowFontWrapper(font), nameBoxX(previousName), guiTop + 3, NAME_W, 11, Component.empty()).apply {
+        nameBox = EditBox(NoShadowFontWrapper(font), nameBoxX(previousName), guiTop + 4, NAME_W, 10, Component.empty()).apply {
             setBordered(false)
             setMaxLength(32)
             setTextColor(NAME_COLOR)
@@ -255,7 +254,7 @@ class BrassJukeboxScreen(
                 text = defaultName
                 graphics.drawString(font, text, nameBoxX(text), guiTop, NAME_COLOR, false)
             }
-            AllGuiTextures.STATION_EDIT_NAME.render(graphics, nameBoxX(text) + font.width(text) + 5, guiTop+1)
+            editName.render(graphics, nameBoxX(text) + font.width(text) + 5, guiTop+1)
         }
 
         val pending = be.pendingPlayKey
@@ -276,6 +275,13 @@ class BrassJukeboxScreen(
             }
             if (entry.slot == 0) graphics.renderOutline(x + 1, y + 1, 18, 18, PLAYING_OUTLINE)
             if (entry.id == selected) graphics.renderOutline(x + 1, y + 1, 18, 18, SELECTED_OUTLINE)
+
+
+            graphics.pose().pushPose()
+            if (entry.count != 0) {
+                graphics.renderItemDecorations(font, entry.stack, x+2, y+2, "");
+            }
+            graphics.pose().popPose()
 
             if (entry.count > 1) {
                 graphics.pose().pushPose()
@@ -305,7 +311,7 @@ class BrassJukeboxScreen(
 
         fun row(l: ModGuiTexture, m: ModGuiTexture, r: ModGuiTexture) {
             l.render(graphics, x, y)
-            repeat(SEEK_MID_COUNT) { m.render(graphics, x + 9 + it * 13, y) }
+            repeat(SEEK_MID_COUNT) { m.render(graphics, x + 9 + it * 12, y) }
             r.render(graphics, x + SEEK_BAR_W - 9, y)
         }
 
@@ -321,10 +327,10 @@ class BrassJukeboxScreen(
             seekKnob.render(graphics, (x + filled - 3).coerceIn(x, x + SEEK_BAR_W - 7), y - 1)
         }
 
-        val cur = if (st.enabled) fmt(st.fraction * st.total) else "--:--"
-        val tot = if (st.enabled) fmt(st.total) else "--:--"
-        graphics.drawString(font, cur, x - 4 - font.width(cur), y - 2, NAME_COLOR, false)
-        graphics.drawString(font, tot, x + SEEK_BAR_W + 4, y - 2, NAME_COLOR, false)
+        val cur = if (st.enabled) fmt(st.fraction * st.total) else "0:00"
+        val tot = if (st.enabled) fmt(st.total) else "0:00"
+        graphics.drawString(font, cur, x - 11 - font.width(cur), y-1, NAME_COLOR, false)
+        graphics.drawString(font, tot, x + SEEK_BAR_W + 11, y-1, NAME_COLOR, false)
     }
 
     private fun drawCount(graphics: GuiGraphics, count: Int) {

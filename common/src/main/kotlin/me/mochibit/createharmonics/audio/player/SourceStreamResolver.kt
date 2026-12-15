@@ -1,6 +1,7 @@
 package me.mochibit.createharmonics.audio.player
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import me.mochibit.createharmonics.audio.info.AudioInfo
 import me.mochibit.createharmonics.audio.process.FFmpegExecutor
@@ -11,6 +12,9 @@ import me.mochibit.createharmonics.audio.source.StreamAudioSource
 import me.mochibit.createharmonics.config.ClientConfig
 import me.mochibit.createharmonics.foundation.debug
 import java.io.InputStream
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * Source stream resolver
@@ -19,6 +23,9 @@ import java.io.InputStream
  * @constructor Creates a new SourceStreamResolver
  */
 object SourceStreamResolver {
+    private const val MAX_FFMPEG_ATTEMPTS = 3
+    private val FAST_FAIL_THRESHOLD = 3.seconds
+
     /**
      * Result
      * Data class — a value holder; `equals`, `hashCode`, `toString` and `copy` are generated.
@@ -88,10 +95,8 @@ object SourceStreamResolver {
                 if (adjustedPosition > 0 && info.durationSeconds > 0 && adjustedPosition > info.durationSeconds) {
                     Result(Result.StreamStatus.FINISHED, null, info, adjustedPosition)
                 } else {
-                    val stream = FFmpegExecutor
-                        .makeStream(info.audioUrl, info.sampleRate.toInt(), adjustedPosition, info.httpHeaders, info.isLive)
-                        ?.first
-                    Result(Result.StreamStatus.OK, stream, info, adjustedPosition)
+                    val (usedInfo, stream) = openStream(source, info, adjustedPosition)
+                    Result(Result.StreamStatus.OK, stream, usedInfo, adjustedPosition)
                 }
             }
 
@@ -104,6 +109,39 @@ object SourceStreamResolver {
                 }
             }
         }
+    }
+
+    private suspend fun openStream(
+        source: AudioSource,
+        info: AudioInfo,
+        position: Double,
+    ): Pair<AudioInfo, InputStream?> {
+        makeStreamWithRetry(info, position)?.let { return info to it.first }
+
+        source.invalidateAudioInfo(info)
+        val fresh = source.resolveAudioInfo()
+        if (fresh.audioUrl == info.audioUrl) return info to null
+
+        if (ClientConfig.debugAudioPlayer.get()) {
+            "[STREAM LOADER] 403 error, attempting to refresh URL ${info.displayName}".debug()
+        }
+        return fresh to makeStreamWithRetry(fresh, position)?.first
+    }
+
+    private suspend fun makeStreamWithRetry(
+        info: AudioInfo,
+        position: Double,
+    ): Pair<InputStream, FFmpegExecutor>? {
+        repeat(MAX_FFMPEG_ATTEMPTS) { attempt ->
+            val mark = TimeSource.Monotonic.markNow()
+            FFmpegExecutor
+                .makeStream(info.audioUrl, info.sampleRate.toInt(), position, info.httpHeaders, info.isLive)
+                ?.let { return it }
+
+            if (mark.elapsedNow() > FAST_FAIL_THRESHOLD) return null
+            delay((250L * (attempt + 1)).milliseconds)
+        }
+        return null
     }
 
     private suspend fun skipStreamToOffset(
