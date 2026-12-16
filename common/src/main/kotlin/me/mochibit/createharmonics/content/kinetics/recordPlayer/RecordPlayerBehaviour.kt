@@ -15,8 +15,10 @@ import me.mochibit.createharmonics.audio.remote.AudioEmitters
 import me.mochibit.createharmonics.audio.remote.toGlobal
 import me.mochibit.createharmonics.config.ServerConfig
 import me.mochibit.createharmonics.content.kinetics.recordPlayer.RecordPlayerBehaviour.RecordPlayerInventory.MAIN_RECORD_SLOT
+import me.mochibit.createharmonics.content.kinetics.recordPlayer.brassJukebox.BrassJukeboxBlockEntity
 import me.mochibit.createharmonics.content.records.EtherealRecordItem
 import me.mochibit.createharmonics.content.records.RecordUtilities
+import me.mochibit.createharmonics.content.records.recordKey
 import me.mochibit.createharmonics.foundation.extension.onClient
 import me.mochibit.createharmonics.foundation.extension.onServer
 import me.mochibit.createharmonics.foundation.inventory.InventorySpec
@@ -104,6 +106,7 @@ class RecordPlayerBehaviour(
     @Volatile
     private var lastActiveVolume: Float = 1f
 
+
     val currentVolume: Float
         get() {
             val ps = obtainAudioPlayer()?.state?.value
@@ -115,6 +118,9 @@ class RecordPlayerBehaviour(
             }
         }
 
+    @Volatile
+    var userPaused = false
+        private set
     @Volatile
     var playbackState: PlaybackState = PlaybackState.STOPPED
         private set
@@ -296,7 +302,30 @@ class RecordPlayerBehaviour(
         }
     }
 
+    fun togglePause() {
+        when {
+            playbackState == PlaybackState.PLAYING -> {
+                userPaused = true
+                pausePlayer()
+            }
+            userPaused -> {
+                userPaused = false
+                if (abs(be.speed) > 0f) updatePlaybackState(PlaybackState.PLAYING) else be.notifyUpdate()
+            }
+        }
+    }
+
+    fun restart() {
+        playbackEndedNaturally = false
+        updatePlaybackState(PlaybackState.STOPPED, force = true)
+        shouldRestartOnNextTick = true
+    }
+
     private fun applyPolicy() {
+        if (userPaused) {
+            if (hasRecord()) return
+            userPaused = false
+        }
         val mode = be.playbackMode.get()
         val modeChanged = previousPlaybackMode != mode
         previousPlaybackMode = mode
@@ -546,6 +575,7 @@ class RecordPlayerBehaviour(
 
     private fun updatePlaybackState(newState: PlaybackState, force: Boolean = false) {
         if (playbackState == newState && !force) return
+        if (newState != PlaybackState.PAUSED) userPaused = false
         val oldState = playbackState
         playbackState = newState
         if (newState == PlaybackState.PLAYING && (oldState != PlaybackState.PLAYING || force)) epoch++
@@ -629,6 +659,8 @@ class RecordPlayerBehaviour(
 
         compound.putLong("Epoch", epoch)
 
+        compound.putBoolean("UserPaused", userPaused)
+
         audioPlayingTitle?.let {
             compound.putString("AudioPlayingTitle", it)
         }
@@ -658,6 +690,10 @@ class RecordPlayerBehaviour(
 
         if (compound.contains("SpeedInterrupted")) {
             speedInterrupted = compound.getBoolean("SpeedInterrupted")
+        }
+
+        if (compound.contains("UserPaused")) {
+            userPaused = compound.getBoolean("UserPaused")
         }
 
         compound.updateClock(clock)
@@ -713,6 +749,7 @@ class RecordPlayerBehaviour(
             shouldRestartOnNextTick = true
             return
         }
+        if (be.onTrackEnded()) return
         val isFullyPowered = this.redstonePower == 15
 
         if (isFullyPowered) {

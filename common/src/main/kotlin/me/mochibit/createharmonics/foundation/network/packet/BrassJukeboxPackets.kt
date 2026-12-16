@@ -11,7 +11,10 @@ import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.item.ItemStack
 
 @Serializable
-enum class JukeboxAction { PLAY, EJECT, RENAME, SEEK }
+enum class JukeboxAction {
+    PLAY, EJECT, RENAME, SEEK,
+    TOGGLE_PAUSE, PREVIOUS, NEXT, RANDOM, CYCLE_LOOP, TOGGLE_PLAYLIST, CLEAR_PLAYLIST
+}
 
 private fun ServerPlayer.openedJukebox(pos: BlockPos): BrassJukeboxBlockEntity? =
     (containerMenu as? BrassJukeboxMenu)?.contentHolder?.takeIf { it.blockPos == pos }
@@ -25,15 +28,7 @@ class BrassJukeboxActionPacket(
 ) : C2SPacket {
     override fun handle(context: ServerPacketContext) {
         val be = context.player.openedJukebox(blockPos) ?: return
-        when (action) {
-            JukeboxAction.PLAY -> when {
-                arg.startsWith("slot:") -> arg.removePrefix("slot:").toIntOrNull()?.let(be::playSlot)
-                arg.startsWith("net:") -> arg.removePrefix("net:").toIntOrNull()?.let(be::playRemote)
-            }
-            JukeboxAction.EJECT -> arg.removePrefix("slot:").toIntOrNull()?.let(be::eject)
-            JukeboxAction.RENAME -> be.rename(arg)
-            JukeboxAction.SEEK -> arg.toDoubleOrNull()?.let(be::seek)
-        }
+        be.handle(action, arg)
     }
 }
 

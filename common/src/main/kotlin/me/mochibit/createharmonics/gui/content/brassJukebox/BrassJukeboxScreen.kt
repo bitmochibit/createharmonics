@@ -8,6 +8,8 @@ import com.simibubi.create.foundation.gui.menu.AbstractSimiContainerScreen
 import com.simibubi.create.foundation.gui.widget.IconButton
 import me.mochibit.createharmonics.audio.AudioPlayerManager
 import me.mochibit.createharmonics.content.kinetics.recordPlayer.PlaybackState
+import me.mochibit.createharmonics.content.kinetics.recordPlayer.brassJukebox.LoopMode
+import me.mochibit.createharmonics.content.kinetics.recordPlayer.brassJukebox.trackSortName
 import me.mochibit.createharmonics.content.records.RecordKey
 import me.mochibit.createharmonics.content.records.RecordUtilities
 import me.mochibit.createharmonics.content.records.recordKey
@@ -31,6 +33,7 @@ import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.item.ItemStack
 import org.lwjgl.glfw.GLFW
+import kotlin.math.floor
 
 class BrassJukeboxScreen(
     menu: BrassJukeboxMenu,
@@ -39,6 +42,7 @@ class BrassJukeboxScreen(
 ) : AbstractSimiContainerScreen<BrassJukeboxMenu>(menu, inv, title) {
     private data class Entry(val stack: ItemStack, val slot: Int?, val hash: Int, val key: RecordKey?, val count: Int) {
         val id: String get() = if (slot != null) "slot:$slot" else "net:$hash"
+        val token: String get() = if (slot == PLAYER_SLOT) id else "h:$hash"
     }
 
     private companion object {
@@ -67,6 +71,13 @@ class BrassJukeboxScreen(
         const val SEEK_MID_COUNT = 9
         const val SEEK_BAR_W = 9 + SEEK_MID_COUNT * 12 + 9+1
         const val SEEK_HOLD_TICKS = 10
+
+        const val PREV_X = 27
+        const val NEXT_X = 47
+        const val LOOP_X = 67
+        const val RANDOM_X = 87
+        const val CLEAR_X = 107
+        const val PLAYLIST_OUTLINE = 0xFFFFC74A.toInt()
     }
 
     private val header = ModGuiTexture("brass_jukebox", 16, 4, 210, 35)
@@ -108,6 +119,14 @@ class BrassJukeboxScreen(
     private lateinit var playButton: AdvancedIconButton
     private lateinit var ejectButton: AdvancedIconButton
 
+    private lateinit var prevButton: AdvancedIconButton
+    private lateinit var nextButton: AdvancedIconButton
+    private lateinit var loopButton: AdvancedIconButton
+    private lateinit var randomButton: AdvancedIconButton
+    private lateinit var clearButton: AdvancedIconButton
+    private var shownPause: Boolean? = null
+    private var shownLoop: LoopMode? = null
+
     private val footerY get() = guiTop + header.height + bodyRows * body.height
     private val gridY get() = guiTop + header.height
     private val defaultName by lazy { ItemStack(be.blockState.block.asItem()).hoverName.string }
@@ -140,10 +159,12 @@ class BrassJukeboxScreen(
         super.init()
         clearWidgets()
 
-        searchBox = EditBox(font, guiLeft + SEARCH_X, guiTop + SEARCH_Y, 100, 9, Component.empty()).apply {
+        searchBox = EditBox(font, guiLeft + SEARCH_X, guiTop + SEARCH_Y, 100, 9, ModLang.translate("gui.brass_jukebox.search_disc").component()).apply {
             isBordered = false
             setMaxLength(50)
             value = previousSearch
+            setTextColor(0x251719);
+            textShadow = false
             setResponder { scroll = 0 }
         }
         addRenderableWidget(searchBox)
@@ -160,24 +181,77 @@ class BrassJukeboxScreen(
         }
         addRenderableWidget(nameBox)
 
-        playButton = AdvancedIconButton(guiLeft + PLAY_X, footerY + BUTTON_Y, AllIcons.I_PLAY).apply {
-            withCallback<IconButton> { selectedEntry()?.let { send(JukeboxAction.PLAY, it.id) } }
-            zIndex = 100
-            toolTipZIndex = 6000
-            applyTooltip(lines("play"), TooltipStyle.SimpleHeader)
-        }
-        addRenderableWidget(playButton)
+        fun button(x: Int, icon: AllIcons, key: String, onClick: () -> Unit) =
+            AdvancedIconButton(guiLeft + x, footerY + BUTTON_Y, icon).apply {
+                withCallback<IconButton> { onClick() }
+                zIndex = 100
+                toolTipZIndex = 6000
+                applyTooltip(lines(key), TooltipStyle.SimpleHeader)
+                addRenderableWidget(this)
+            }
 
+        playButton = button(PLAY_X, AllIcons.I_PLAY, "play", ::onPlayClicked)
+        prevButton = button(PREV_X, AllIcons.I_CONFIG_PREV, "previous") { send(JukeboxAction.PREVIOUS, "") }
+        nextButton = button(NEXT_X, AllIcons.I_CONFIG_NEXT, "next") { send(JukeboxAction.NEXT, "") }
+        loopButton = button(LOOP_X, AllIcons.I_REFRESH, "loop.off") { send(JukeboxAction.CYCLE_LOOP, "") }
+        randomButton = button(RANDOM_X, AllIcons.I_DICE, "random") { send(JukeboxAction.RANDOM, "") }
+        clearButton = button(CLEAR_X, AllIcons.I_DISABLE, "clear_playlist") { send(JukeboxAction.CLEAR_PLAYLIST, "") }
+        shownPause = null
+        shownLoop = null
         ejectButton = AdvancedIconButton(guiLeft + EJECT_X, footerY + BUTTON_Y, AllIcons.I_TRASH).apply {
-            withCallback<IconButton> { selectedEntry()?.takeIf { it.slot != null }?.let { send(JukeboxAction.EJECT, it.id) } }
+            withCallback<IconButton> { selectedEntry()?.slot?.let { send(JukeboxAction.EJECT, it.toString()) } }
             zIndex = 100
             toolTipZIndex = 6000
             applyTooltip(lines("eject"), TooltipStyle.SimpleHeader)
         }
+        updateButtons()
+
         addRenderableWidget(ejectButton)
     }
 
-    private fun selectedEntry() = entries.firstOrNull { it.id == selected }
+    private fun selectedEntry() =
+        entries.filter { it.token == selected }.minByOrNull { it.slot ?: Int.MAX_VALUE }
+
+    private fun onPlayClicked() {
+        val key = selectedEntry()?.key
+        val current = be.currentKey
+        val stopped = be.playerBehaviour.playbackState == PlaybackState.STOPPED
+        when {
+            key != null && (key != current || stopped) -> send(JukeboxAction.PLAY, key.id)
+            !stopped -> send(JukeboxAction.TOGGLE_PAUSE, "")
+            current != null -> send(JukeboxAction.PLAY, current.id)
+            else -> send(JukeboxAction.NEXT, "")
+        }
+    }
+
+    private fun updateButtons() {
+        val state = be.playerBehaviour.playbackState
+        val sel = selectedEntry()
+        val hasTracks = entries.any { it.key != null }
+        val active = state != PlaybackState.STOPPED || be.pendingPlayKey != null
+
+        playButton.active = hasTracks || be.currentKey != null
+        prevButton.active = active
+        nextButton.active = active
+        randomButton.active = hasTracks
+        ejectButton.active = sel?.slot != null
+        clearButton.visible = be.playlist.isNotEmpty()
+
+        val pause = state == PlaybackState.PLAYING && (sel?.key == null || sel.key == be.currentKey)
+        if (pause != shownPause) {
+            shownPause = pause
+            playButton.setIcon(if (pause) AllIcons.I_PAUSE else AllIcons.I_PLAY)
+            playButton.applyTooltip(lines(if (pause) "pause" else "play"), TooltipStyle.SimpleHeader)
+        }
+
+        val loop = be.loopMode
+        if (loop != shownLoop) {
+            shownLoop = loop
+            loopButton.setIcon(if (loop == LoopMode.TRACK) AllIcons.I_ROTATE_CCW else AllIcons.I_REFRESH)
+            loopButton.green = loop != LoopMode.OFF
+            loopButton.applyTooltip(lines("loop.${loop.name.lowercase()}"), TooltipStyle.SimpleHeader)
+        }
+    }
 
     private fun rebuildEntries() {
         val present = ArrayList<Entry>()
@@ -194,8 +268,10 @@ class BrassJukeboxScreen(
             .sortedBy { it.stack.hoverName.string }
 
         val query = searchBox.value.trim().lowercase()
-        entries = (present + remote).filter { query.isEmpty() || it.matches(query) }
-        if (selected != null && entries.none { it.id == selected }) selected = null
+        entries = (present + remote)
+            .filter { query.isEmpty() || it.matches(query) }
+            .sortedWith(compareBy({ it.stack.trackSortName() }, { it.key?.id ?: "" }))
+        if (selected != null && entries.none { it.token == selected }) selected = null
     }
 
     private fun maxScroll() = ((entries.size + COLS - 1) / COLS - bodyRows).coerceAtLeast(0)
@@ -236,9 +312,7 @@ class BrassJukeboxScreen(
         rebuildEntries()
         scroll = scroll.coerceIn(0, maxScroll())
 
-        val sel = selectedEntry()
-        playButton.active = sel != null
-        ejectButton.active = sel?.slot != null
+        updateButtons()
 
         if (seekHold > 0) seekHold--
     }
@@ -252,9 +326,14 @@ class BrassJukeboxScreen(
             var text = nameBox.value
             if (text.isEmpty()) {
                 text = defaultName
-                graphics.drawString(font, text, nameBoxX(text), guiTop, NAME_COLOR, false)
+                graphics.drawString(font, text, nameBoxX(text), guiTop+4, NAME_COLOR, false)
             }
-            editName.render(graphics, nameBoxX(text) + font.width(text) + 5, guiTop+1)
+            editName.render(graphics, (nameBoxX(text) + font.width(text) + 5).coerceAtMost(290), guiTop+1)
+        }
+
+        if (searchBox.value.isBlank() && !searchBox.isFocused) {
+            graphics.drawString(font, searchBox.getMessage(),
+                searchBox.x, searchBox.getY(), 0x251719, false);
         }
 
         val pending = be.pendingPlayKey
@@ -274,7 +353,16 @@ class BrassJukeboxScreen(
                 graphics.fillGradient(x + 2, y + 2, x + 18, y + 18, 300, tint, tint)
             }
             if (entry.slot == 0) graphics.renderOutline(x + 1, y + 1, 18, 18, PLAYING_OUTLINE)
-            if (entry.id == selected) graphics.renderOutline(x + 1, y + 1, 18, 18, SELECTED_OUTLINE)
+            if (entry.token == selected) graphics.renderOutline(x + 1, y + 1, 18, 18, SELECTED_OUTLINE)
+
+            val position = entry.key?.let { be.playlist.indexOf(it) } ?: -1
+            if (position >= 0) {
+                graphics.renderOutline(x, y, 20, 20, PLAYLIST_OUTLINE)
+                graphics.pose().pushPose()
+                graphics.pose().translate(0f, 0f, 400f)
+                graphics.drawString(font, "${position + 1}", x + 2, y + 2, PLAYLIST_OUTLINE, true)
+                graphics.pose().popPose()
+            }
 
 
             graphics.pose().pushPose()
@@ -342,7 +430,7 @@ class BrassJukeboxScreen(
             else -> " $count"
         }
         val tex = AllGuiTextures.NUMBERS
-        var x = Math.floor(-text.length * 2.5).toInt()
+        var x = floor(-text.length * 2.5).toInt()
         for (c in text) {
             var spriteWidth = tex.width
             var xOffset = (c - '0') * 6
@@ -379,8 +467,12 @@ class BrassJukeboxScreen(
                 scrollFromMouse(mouseY)
                 return true
             }
-            entryAt(mouseX.toInt(), mouseY.toInt())?.let {
-                selected = if (selected == it.id) null else it.id
+            entryAt(mouseX.toInt(), mouseY.toInt())?.let { entry ->
+                if (hasControlDown()) {
+                    entry.key?.let { send(JukeboxAction.TOGGLE_PLAYLIST, it.id) }
+                } else {
+                    selected = if (selected == entry.token) null else entry.token
+                }
                 return true
             }
         }

@@ -183,4 +183,6 @@ abstract class RecordPlayerBlockEntity(
 
     val itemHandler: StorageInventory
         get() = playerBehaviour.itemHandler
+
+    open fun onTrackEnded(): Boolean = false
 }

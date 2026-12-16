@@ -108,6 +108,14 @@
   "createharmonics.audio_upload.error.unauthorized": "Unauthorized operation!",
   "createharmonics.audio_upload.error.invalid_method": "Invalid method sent to the server!",
   "createharmonics.audio_upload.error.quota_exceeded": "Uploaded file count limit reached!",
-  "createharmonics.audio_upload.error.internal_error": "Internal server error"
+  "createharmonics.audio_upload.error.internal_error": "Internal server error",
+  "createharmonics.gui.brass_jukebox.pause": "Pause",
+  "createharmonics.gui.brass_jukebox.previous": "Previous track",
+  "createharmonics.gui.brass_jukebox.next": "Next track",
+  "createharmonics.gui.brass_jukebox.random": "Random track",
+  "createharmonics.gui.brass_jukebox.loop.off": "Loop: off",
+  "createharmonics.gui.brass_jukebox.loop.track": "Loop: track",
+  "createharmonics.gui.brass_jukebox.loop.playlist": "Loop: playlist",
+  "createharmonics.gui.brass_jukebox.clear_playlist": "Clear playlist"
 }
 

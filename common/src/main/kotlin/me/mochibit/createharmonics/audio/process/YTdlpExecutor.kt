@@ -103,7 +103,7 @@ object YTdlpExecutor {
                         if (errorOutput.isNotBlank()) {
                             "yt-dlp error: ${errorOutput.take(500)}".err()
                         }
-                        throw IllegalStateException("yt-dlp error: ${errorOutput.take(500)}")
+                        throw IllegalStateException(errorOutput.take(500))
                     }
 
                     val firstJsonLine =
