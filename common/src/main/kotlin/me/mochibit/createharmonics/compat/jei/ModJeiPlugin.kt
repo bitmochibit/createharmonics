@@ -11,6 +11,7 @@ import com.simibubi.create.foundation.gui.AllGuiTextures
 import com.simibubi.create.foundation.utility.CreateLang
 import me.mochibit.createharmonics.content.records.RecordRepairRecipe
 import me.mochibit.createharmonics.content.records.RepairKind
+import me.mochibit.createharmonics.content.records.isEtherealRecord
 import me.mochibit.createharmonics.foundation.extension.asResource
 import me.mochibit.createharmonics.foundation.registry.ModItems
 import me.mochibit.createharmonics.foundation.registry.ModRecipeTypes
@@ -18,16 +19,17 @@ import mezz.jei.api.IModPlugin
 import mezz.jei.api.JeiPlugin
 import mezz.jei.api.constants.VanillaTypes
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder
+import mezz.jei.api.gui.ingredient.IRecipeSlotRichTooltipCallback
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView
 import mezz.jei.api.recipe.IFocusGroup
 import mezz.jei.api.recipe.RecipeIngredientRole
-import mezz.jei.api.recipe.RecipeType
 import mezz.jei.api.registration.IRecipeCatalystRegistration
 import mezz.jei.api.registration.IRecipeCategoryRegistration
 import mezz.jei.api.registration.IRecipeRegistration
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.crafting.Ingredient
@@ -35,6 +37,7 @@ import net.minecraft.world.item.crafting.RecipeHolder
 
 private class DynamicRepairRecipe(
     params: ItemApplicationRecipeParams,
+    val kind: RepairKind,
     val dynamicOutputs: ((inputDamage: Int, maxDamage: Int) -> List<ProcessingOutput>)? = null,
 ) : DeployerApplicationRecipe(params) {
     override fun getType() = ModRecipeTypes.RECORD_REPAIR.get()
@@ -136,8 +139,8 @@ object RecordRepairJEIRecipes {
 
                     when (recipe.kind) {
                         RepairKind.FULL -> {
-                            add(makeHolder(id("broken"), broken, recipe.material, listOf(ProcessingOutput(repaired, 1f))))
-                            add(makeHolder(id("damaged"), damaged, recipe.material, listOf(ProcessingOutput(repaired, 1f))))
+                            add(makeHolder(id("broken"), broken, recipe.material, listOf(ProcessingOutput(repaired, 1f)), recipe.kind))
+                            add(makeHolder(id("damaged"), damaged, recipe.material, listOf(ProcessingOutput(repaired, 1f)), recipe.kind))
                         }
 
                         RepairKind.PARTIAL -> {
@@ -145,16 +148,16 @@ object RecordRepairJEIRecipes {
                             val dynamic: (Int, Int) -> List<ProcessingOutput> = { inputDamage, itemMax ->
                                 listOf(ProcessingOutput(stack((inputDamage - recipe.fraction * itemMax).toInt().coerceAtLeast(0)), 1f))
                             }
-                            add(makeHolder(id("broken"), broken, recipe.material, listOf(ProcessingOutput(staticPartial, 1f))))
+                            add(makeHolder(id("broken"), broken, recipe.material, listOf(ProcessingOutput(staticPartial, 1f)), recipe.kind))
                             add(makeHolder(id("damaged"), damaged, recipe.material,
-                                listOf(ProcessingOutput(staticPartial, 1f)), dynamicOutputs = dynamic))
+                                listOf(ProcessingOutput(staticPartial, 1f)), recipe.kind, dynamicOutputs = dynamic))
                         }
 
                         RepairKind.GLUE -> {
                             add(makeHolder(id("broken"), broken, recipe.material,
-                                listOf(ProcessingOutput(repaired, 1f), ProcessingOutput(glueStack(max), 1f))))
+                                listOf(ProcessingOutput(repaired, 1f), ProcessingOutput(glueStack(max), 1f)), recipe.kind))
                             add(makeHolder(id("damaged"), damaged, recipe.material,
-                                listOf(ProcessingOutput(repaired, 1f), ProcessingOutput(glueStack(max), 1f)),
+                                listOf(ProcessingOutput(repaired, 1f), ProcessingOutput(glueStack(max), 1f)), recipe.kind,
                                 dynamicOutputs = { inputDamage, _ ->
                                     listOf(ProcessingOutput(repaired.copy(), 1f), ProcessingOutput(glueStack(inputDamage), 1f))
                                 }))
@@ -170,9 +173,10 @@ object RecordRepairJEIRecipes {
         processedItem: Ingredient,
         heldItem: Ingredient,
         results: List<ProcessingOutput>,
+        kind: RepairKind,
         dynamicOutputs: ((inputDamage: Int, maxDamage: Int) -> List<ProcessingOutput>)? = null,
     ): RecipeHolder<DeployerApplicationRecipe> =
-        RecipeHolder(id, DynamicRepairRecipe(DisplayRecipeParams(processedItem, heldItem, results), dynamicOutputs))
+        RecipeHolder(id, DynamicRepairRecipe(DisplayRecipeParams(processedItem, heldItem, results), kind, dynamicOutputs))
 }
 
 /**
@@ -191,6 +195,20 @@ class RecordRepairCategory(
         recipe: DeployerApplicationRecipe,
         focuses: IFocusGroup,
     ) {
+        val keepsAudio = recipe is DynamicRepairRecipe && recipe.kind == RepairKind.GLUE
+        val audioKeptTooltip = IRecipeSlotRichTooltipCallback { _, tooltip ->
+            tooltip.add(
+                Component.translatable("createharmonics.record_repair.keeps_audio_data")
+                    .withStyle(ChatFormatting.GREEN),
+            )
+        }
+        val audioNotKeptTooltip = IRecipeSlotRichTooltipCallback { _, tooltip ->
+            tooltip.add(
+                Component.translatable("createharmonics.record_repair.loses_audio_data")
+                    .withStyle(ChatFormatting.RED),
+            )
+        }
+
         val focusedDamagedStack =
             focuses
                 .getFocuses(VanillaTypes.ITEM_STACK)
@@ -209,6 +227,13 @@ class RecordRepairCategory(
             processedSlot.addItemStack(focusedDamagedStack)
         } else {
             processedSlot.addIngredients(recipe.processedItem)
+        }
+
+        if (keepsAudio) {
+            processedSlot.addRichTooltipCallback(audioKeptTooltip)
+        }
+        else {
+            processedSlot.addRichTooltipCallback(audioNotKeptTooltip)
         }
 
         val handSlot =
@@ -234,11 +259,16 @@ class RecordRepairCategory(
         results.forEachIndexed { i, output ->
             val xOffset = if (i % 2 == 0) 0 else 19
             val yOffset = (i / 2) * -19
-            builder
+            val slot = builder
                 .addSlot(RecipeIngredientRole.OUTPUT, if (single) 132 else 132 + xOffset, 51 + yOffset)
                 .setBackground(getRenderedSlot(output), -1, -1)
                 .addItemStack(output.stack)
                 .addRichTooltipCallback(addStochasticTooltip(output))
+            if (keepsAudio && output.stack.isEtherealRecord()) {
+                slot.addRichTooltipCallback(audioKeptTooltip)
+            } else if (!keepsAudio && output.stack.isEtherealRecord()) {
+                slot.addRichTooltipCallback(audioNotKeptTooltip)
+            }
         }
 
         if (recipe.shouldKeepHeldItem()) {

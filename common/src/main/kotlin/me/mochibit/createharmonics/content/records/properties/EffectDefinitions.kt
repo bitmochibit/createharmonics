@@ -11,6 +11,7 @@ import me.mochibit.createharmonics.audio.effect.EqualizerEffect
 import me.mochibit.createharmonics.content.records.RecordType
 import me.mochibit.createharmonics.foundation.extension.asResource
 import me.mochibit.createharmonics.foundation.registry.ModAudioEffectDefinitions
+import me.mochibit.createharmonics.foundation.registry.ModBuiltinRegistries
 import net.minecraft.core.Registry
 import net.minecraft.resources.ResourceKey
 import net.neoforged.bus.api.IEventBus
@@ -58,7 +59,9 @@ interface AudioEffectDefinition {
      */
     companion object {
         val CODEC: Codec<AudioEffectDefinition> by lazy {
-            ModAudioEffectDefinitions.REGISTRY.byNameCodec().dispatch({ it.codec() }, { it })
+            ModBuiltinRegistries.AUDIO_EFFECT_DEFINITION.registry
+                .byNameCodec()
+                .dispatch({ it.codec() }, { it })
         }
     }
 }

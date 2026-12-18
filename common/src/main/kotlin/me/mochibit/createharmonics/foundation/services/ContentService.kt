@@ -5,6 +5,8 @@ import com.tterrag.registrate.util.entry.RegistryEntry
 import me.mochibit.createharmonics.foundation.inventory.GenericInventory
 import me.mochibit.createharmonics.foundation.inventory.InventorySpec
 import me.mochibit.createharmonics.foundation.inventory.StorageInventory
+import net.minecraft.core.Registry
+import net.minecraft.resources.ResourceKey
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.material.FluidState
 
@@ -49,6 +51,13 @@ interface ContentService {
      * @return the registry entry
      */
     fun simpleRecordPlayerMountedStorage(): RegistryEntry<MountedItemStorageType<*>, *>
+
+    fun <T : Any> createRegistry(
+        key: ResourceKey<Registry<T>>,
+        sync: Boolean = true,
+        hasIntrusiveHolders: Boolean = false,
+        onBake: () -> Unit = {},
+    ): Registry<T>
 }
 
 val contentService: ContentService by lazy {

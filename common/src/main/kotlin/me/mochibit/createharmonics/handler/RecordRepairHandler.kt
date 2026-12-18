@@ -5,6 +5,7 @@ import com.simibubi.create.content.kinetics.deployer.ItemApplicationRecipeParams
 import me.mochibit.createharmonics.content.records.DeployerRecordRepairRecipe
 import me.mochibit.createharmonics.content.records.EtherealRecordItem
 import me.mochibit.createharmonics.content.records.RecordType
+import me.mochibit.createharmonics.foundation.eventbus.AutoHandler
 import me.mochibit.createharmonics.foundation.extension.asResource
 import me.mochibit.createharmonics.foundation.registry.ModRecipeTypes
 import me.mochibit.createharmonics.foundation.services.eventService
@@ -21,6 +22,7 @@ import kotlin.math.ln
  *
  * @constructor Creates a new RecordRepairHandler
  */
+@AutoHandler
 object RecordRepairHandler : CommonEventHandler {
     override fun setupEvents() {
         eventService.onCreateDeployerRecipeSearch { be, input, addRecipe ->

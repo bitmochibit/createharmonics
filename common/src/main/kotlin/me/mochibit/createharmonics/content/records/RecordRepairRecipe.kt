@@ -107,8 +107,10 @@ class RecordRepairRecipe(
         val item = record.item as? EtherealRecordItem ?: return ItemStack.EMPTY
         val max = record.maxDamage
         val broken = item.isRecordBroken()
+        val keepAudio = kind == RepairKind.GLUE
 
-        val result = if (broken) RecordUtilities.fromBrokenRecordStack(record) else record.copy()
+        val result = if (broken) RecordUtilities.fromBrokenRecordStack(record, keepAudio) else record.copy()
+        if (!keepAudio) RecordUtilities.clearAudioData(result)
         result.damageValue = when (kind) {
             RepairKind.GLUE, RepairKind.FULL -> 0
             RepairKind.PARTIAL -> {

@@ -121,6 +121,9 @@ class BrassJukeboxBlockEntity(
                 playlist.clear()
                 onPlaylistChanged()
             }
+            JukeboxAction.VOLUME -> {
+                arg.toIntOrNull()?.let { playerBehaviour.adjustVolume(it.coerceIn(-1, 1)) }
+            }
         }
     }
 

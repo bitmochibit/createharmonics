@@ -1,9 +1,11 @@
 package me.mochibit.createharmonics.foundation.registry
 
+import me.mochibit.createharmonics.foundation.err
 import me.mochibit.createharmonics.foundation.services.PlatformService
 import me.mochibit.createharmonics.foundation.services.classScanningService
 import me.mochibit.createharmonics.foundation.services.platformService
 import net.minecraft.core.Registry
+import net.minecraft.resources.ResourceKey
 
 /**
  * Registrable
@@ -33,6 +35,8 @@ interface Registrable {
      * @param registry
      */
     fun register(registry: Registry<*>? = null)
+
+    val registryKey: ResourceKey<out Registry<*>>? get() = null
 }
 
 /**
@@ -65,8 +69,10 @@ enum class RegistryPhase {
  */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.RUNTIME)
-annotation class AutoRegister(val phase: RegistryPhase = RegistryPhase.COMMON)
+annotation class AutoRegister
 
+@Target(AnnotationTarget.CLASS) @Retention(AnnotationRetention.RUNTIME)
+annotation class AutoRegisterPreFreeze
 
 /**
  * Auto registrar
@@ -85,23 +91,22 @@ object AutoRegistrar {
     fun registerAll(phase: RegistryPhase, registry: Registry<*>? = null) {
         val platform = platformService
 
-        classScanningService.getClassesAnnotatedByWithData(AutoRegister::class.java)
-            .filter { (_, data) -> phaseOf(data) == phase }
+        val annotation = when (phase) {
+            RegistryPhase.PRE_FREEZE -> AutoRegisterPreFreeze::class.java
+            RegistryPhase.COMMON -> AutoRegister::class.java
+        }
+
+        classScanningService.getClassesAnnotatedByWithData(annotation)
             .mapNotNull { (clazz, _) -> resolveInstance(clazz) as? Registrable }
             .filter { it.targetEnvironment == null || it.targetEnvironment == platform.environment }
+            .filter { it.registryKey == null || it.registryKey == registry?.key() }
             .sortedBy { it.registrationOrder }
             .forEach { it.register(registry) }
     }
 
-    private fun phaseOf(annotationData: Map<String, Any>): RegistryPhase {
-        val raw = annotationData["phase"] as? Array<*> ?: return RegistryPhase.COMMON
-        val name = raw.getOrNull(1) as? String ?: return RegistryPhase.COMMON
-        return RegistryPhase.valueOf(name)
-    }
-
     private fun resolveInstance(clazz: Class<*>): Any? =
         runCatching { clazz.getField("INSTANCE").get(null) }
-            .getOrElse {
-                runCatching { clazz.getDeclaredConstructor().newInstance() }.getOrNull()
-            }
+            .onFailure { "INSTANCE failed for ${clazz.name}: ${it.cause ?: it}".err() }
+            .recoverCatching { clazz.getDeclaredConstructor().newInstance() }
+            .getOrNull()
 }

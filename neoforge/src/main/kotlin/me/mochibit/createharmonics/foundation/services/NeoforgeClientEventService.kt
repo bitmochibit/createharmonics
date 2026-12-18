@@ -7,13 +7,13 @@ import net.minecraft.client.player.LocalPlayer
 import net.minecraft.network.Connection
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent
 import net.neoforged.neoforge.client.event.ClientTickEvent
+import net.neoforged.neoforge.client.event.InputEvent
 import net.neoforged.neoforge.client.event.ScreenEvent
 import net.neoforged.neoforge.common.NeoForge
 
 class NeoforgeClientEventService : ClientEventService {
     override fun onClientTick(
-        tickPhase: EventPhase,
-        listener: () -> Unit
+        tickPhase: EventPhase, listener: () -> Unit
     ) {
         if (tickPhase == EventPhase.START) {
             NeoForge.EVENT_BUS.addListener<ClientTickEvent.Pre> { e ->
@@ -23,6 +23,29 @@ class NeoforgeClientEventService : ClientEventService {
             NeoForge.EVENT_BUS.addListener<ClientTickEvent.Post> { e ->
                 listener()
             }
+        }
+    }
+
+    override fun onMouseScroll(listener: (
+        isLeftDown: Boolean,
+        isMiddleDown: Boolean,
+        isRightDown: Boolean,
+        mouseX: Double,
+        mouseY: Double,
+        scrollDeltaX: Double,
+        scrollDeltaY: Double
+        ) -> DoCancelEvent) {
+        NeoForge.EVENT_BUS.addListener<InputEvent.MouseScrollingEvent> { e ->
+            val cancel = listener(
+                e.isLeftDown,
+                e.isMiddleDown,
+                e.isRightDown,
+                e.mouseX,
+                e.mouseY,
+                e.scrollDeltaX,
+                e.scrollDeltaY
+            )
+            e.isCanceled = cancel
         }
     }
 

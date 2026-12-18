@@ -1,0 +1,95 @@
+{
+	"credit": "Made with Blockbench",
+	"loader": "neoforge:composite",
+	"parent": "block/block",
+	"textures": {
+		"particle": "createharmonics:block/brass_jukebox/brass_jukebox"
+	},
+	"children": {
+		"loose_elements": {
+			"render_type": "minecraft:cutout_mipped",
+			"textures": {
+				"0": "createharmonics:block/brass_jukebox/volume_knob"
+			},
+			"elements": [
+				{
+					"from": [
+						2.75,
+						2.5,
+						-1
+					],
+					"to": [
+						5.75,
+						5.5,
+						0
+					],
+					"rotation": {
+						"angle": 0,
+						"axis": "y",
+						"origin": [
+							3.75,
+							2.5,
+							-1
+						]
+					},
+					"faces": {
+						"north": {
+							"uv": [
+								0,
+								0,
+								3,
+								3
+							],
+							"texture": "#0"
+						},
+						"east": {
+							"uv": [
+								3,
+								0,
+								4,
+								3
+							],
+							"texture": "#0"
+						},
+						"south": {
+							"uv": [
+								0,
+								3,
+								3,
+								6
+							],
+							"texture": "#0"
+						},
+						"west": {
+							"uv": [
+								3,
+								3,
+								4,
+								6
+							],
+							"texture": "#0"
+						},
+						"up": {
+							"uv": [
+								4,
+								0,
+								7,
+								1
+							],
+							"texture": "#0"
+						},
+						"down": {
+							"uv": [
+								4,
+								1,
+								7,
+								2
+							],
+							"texture": "#0"
+						}
+					}
+				}
+			]
+		}
+	}
+}

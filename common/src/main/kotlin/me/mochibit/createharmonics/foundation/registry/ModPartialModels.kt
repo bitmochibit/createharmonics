@@ -25,6 +25,9 @@ object ModPartialModels : Registrable {
 
     val amethystModel = block("amethyst_catalyst/amethyst_visual")
 
+    val brassJukeboxPlayButton = block("brass_jukebox/play_button")
+    val brassJukeboxVolumeKnob = block("brass_jukebox/volume_knob")
+
     /**
      * Returns the record model
      *

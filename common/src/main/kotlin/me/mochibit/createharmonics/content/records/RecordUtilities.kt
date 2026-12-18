@@ -71,6 +71,19 @@ object RecordUtilities {
         return stack.get(ModDataComponents.AUDIO_NAME) ?: legacyName(stack)
     }
 
+    fun copyAudioData(from: ItemStack, to: ItemStack) {
+        getAudioUrl(from)?.let { setAudioUrl(to, it) }
+        getAudioName(from)?.let { setAudioName(to, it) }
+    }
+
+    fun clearAudioData(stack: ItemStack) {
+        stack.remove(ModDataComponents.RECORD_URL)
+        stack.remove(ModDataComponents.AUDIO_NAME)
+        stack.update(DataComponents.CUSTOM_DATA, CustomData.EMPTY) { d ->
+            d.update { it.remove("audio_url"); it.remove("audio_name") }
+        }
+    }
+
     /**
      * Handles record usage by applying durability damage.
      *
@@ -116,11 +129,11 @@ object RecordUtilities {
         val recordItem = stack.item as? EtherealRecordItem ?: return stack
         val brokenItemType = ModItems.getBrokenEtherealRecordItem(recordItem.recordType)?.get() ?: return stack
 
-        val craftedWithDisc = RecordCraftingHandler.getCraftedWithDisc(stack)
         val brokenItemStack = ItemStack(brokenItemType)
-        if (!craftedWithDisc.isEmpty) {
-            RecordCraftingHandler.setCraftedWithDisc(brokenItemStack, craftedWithDisc)
-        }
+        copyAudioData(stack, brokenItemStack)
+
+        val craftedWithDisc = RecordCraftingHandler.getCraftedWithDisc(stack)
+        if (!craftedWithDisc.isEmpty) RecordCraftingHandler.setCraftedWithDisc(brokenItemStack, craftedWithDisc)
         return brokenItemStack
     }
 
@@ -130,16 +143,15 @@ object RecordUtilities {
      * @param stack
      * @return the item stack
      */
-    fun fromBrokenRecordStack(stack: ItemStack): ItemStack {
+    fun fromBrokenRecordStack(stack: ItemStack, keepAudioData: Boolean): ItemStack {
         val brokenItemType = stack.item as? EtherealRecordItem ?: return stack
         val recordItem = ModItems.getEtherealRecordItem(brokenItemType.recordType).get() ?: return stack
 
-        val craftedWithDisc = RecordCraftingHandler.getCraftedWithDisc(stack)
         val recordItemStack = ItemStack(recordItem)
-        if (!craftedWithDisc.isEmpty) {
-            RecordCraftingHandler.setCraftedWithDisc(recordItemStack, craftedWithDisc)
-        }
+        if (keepAudioData) copyAudioData(stack, recordItemStack)
 
+        val craftedWithDisc = RecordCraftingHandler.getCraftedWithDisc(stack)
+        if (!craftedWithDisc.isEmpty) RecordCraftingHandler.setCraftedWithDisc(recordItemStack, craftedWithDisc)
         return recordItemStack
     }
 

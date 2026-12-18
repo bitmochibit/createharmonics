@@ -19,6 +19,7 @@ import me.mochibit.createharmonics.content.kinetics.recordPlayer.brassJukebox.Br
 import me.mochibit.createharmonics.content.records.EtherealRecordItem
 import me.mochibit.createharmonics.content.records.RecordUtilities
 import me.mochibit.createharmonics.content.records.recordKey
+import me.mochibit.createharmonics.extension.getFacingDirection
 import me.mochibit.createharmonics.foundation.extension.onClient
 import me.mochibit.createharmonics.foundation.extension.onServer
 import me.mochibit.createharmonics.foundation.inventory.InventorySpec
@@ -106,6 +107,17 @@ class RecordPlayerBehaviour(
     @Volatile
     private var lastActiveVolume: Float = 1f
 
+    @Volatile
+    var userVolume = 1f
+        private set
+
+
+    fun adjustVolume(steps: Int) {
+        val new = (userVolume + steps * 0.05f).coerceIn(0f, 1f)
+        if (new == userVolume) return
+        userVolume = new
+        be.notifyUpdate()
+    }
 
     val currentVolume: Float
         get() {
@@ -204,7 +216,7 @@ class RecordPlayerBehaviour(
 
     override val sourceId: UUID get() = recordPlayerUUID ?: UUID(0L, 0L)
     override val volume: Float
-        get() = when {
+        get() = userVolume * when {
             settings.isPowered -> settings.volume
             settings.mode.isPause -> 0f
             else -> 1f
@@ -238,7 +250,7 @@ class RecordPlayerBehaviour(
         player.bindSpatial(
             be,
             clock,
-            BlockEntityAudioContext(be, { currentVolume }, { currentPitch }, { settings.radius(maxRange) })
+            BlockEntityAudioContext(be, { currentVolume * userVolume }, { currentPitch }, { settings.radius(maxRange) })
         )
 
         return player
@@ -308,6 +320,7 @@ class RecordPlayerBehaviour(
                 userPaused = true
                 pausePlayer()
             }
+            playbackState == PlaybackState.STOPPED && hasRecord() -> restart()
             userPaused -> {
                 userPaused = false
                 if (abs(be.speed) > 0f) updatePlaybackState(PlaybackState.PLAYING) else be.notifyUpdate()
@@ -381,7 +394,7 @@ class RecordPlayerBehaviour(
                     setRecord(ItemStack.EMPTY)
                     val itemStack = (result as RecordUtilities.RecordUseResult.Broken).dropStack.copy()
 
-                    val facing = be.blockState.getValue(BlockStateProperties.FACING)
+                    val facing = be.blockState.getFacingDirection()
                     val dropPos = Vec3.atCenterOf(be.blockPos).add(
                         facing.stepX * 0.7,
                         facing.stepY * 0.7,
@@ -661,6 +674,8 @@ class RecordPlayerBehaviour(
 
         compound.putBoolean("UserPaused", userPaused)
 
+        compound.putFloat("UserVolume", userVolume)
+
         audioPlayingTitle?.let {
             compound.putString("AudioPlayingTitle", it)
         }
@@ -694,6 +709,10 @@ class RecordPlayerBehaviour(
 
         if (compound.contains("UserPaused")) {
             userPaused = compound.getBoolean("UserPaused")
+        }
+
+        if (compound.contains("UserVolume")) {
+            userVolume = compound.getFloat("UserVolume")
         }
 
         compound.updateClock(clock)

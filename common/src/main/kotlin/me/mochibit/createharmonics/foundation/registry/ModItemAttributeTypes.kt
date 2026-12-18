@@ -1,6 +1,7 @@
 package me.mochibit.createharmonics.foundation.registry
 
 import com.simibubi.create.api.registry.CreateBuiltInRegistries
+import com.simibubi.create.api.registry.CreateRegistries
 import com.simibubi.create.content.logistics.item.filter.attribute.ItemAttributeType
 import com.simibubi.create.content.logistics.item.filter.attribute.SingletonItemAttribute
 import me.mochibit.createharmonics.content.records.hasAssignedUrl
@@ -9,6 +10,7 @@ import me.mochibit.createharmonics.content.records.isEtherealRecord
 import me.mochibit.createharmonics.foundation.extension.asResource
 import me.mochibit.createharmonics.foundation.info
 import net.minecraft.core.Registry
+import net.minecraft.resources.ResourceKey
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.Level
 import java.util.function.BiPredicate
@@ -19,8 +21,11 @@ import java.util.function.BiPredicate
  *
  * @constructor Creates a new ModItemAttributeTypes
  */
-@AutoRegister(RegistryPhase.PRE_FREEZE)
+@AutoRegisterPreFreeze
 object ModItemAttributeTypes : Registrable {
+    override val registryKey: ResourceKey<out Registry<*>>?
+        get() = CreateRegistries.ITEM_ATTRIBUTE_TYPE
+
     val ETHEREAL_RECORD_DESTROYED =
         singleton("record_is_broken") { stack, _ ->
             stack.isBrokenEtherealRecord()
@@ -67,7 +72,6 @@ object ModItemAttributeTypes : Registrable {
         )
 
     override fun register(registry: Registry<*>?) {
-        if (registry != CreateBuiltInRegistries.ITEM_ATTRIBUTE_TYPE) return
         "Registering item attributes".info()
     }
 }

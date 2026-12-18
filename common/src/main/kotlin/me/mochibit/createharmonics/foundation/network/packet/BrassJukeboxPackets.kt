@@ -12,7 +12,7 @@ import net.minecraft.world.item.ItemStack
 
 @Serializable
 enum class JukeboxAction {
-    PLAY, EJECT, RENAME, SEEK,
+    PLAY, EJECT, RENAME, SEEK, VOLUME,
     TOGGLE_PAUSE, PREVIOUS, NEXT, RANDOM, CYCLE_LOOP, TOGGLE_PLAYLIST, CLEAR_PLAYLIST
 }
 
@@ -27,7 +27,7 @@ class BrassJukeboxActionPacket(
     val arg: String,
 ) : C2SPacket {
     override fun handle(context: ServerPacketContext) {
-        val be = context.player.openedJukebox(blockPos) ?: return
+        val be = context.player.openedJukebox(blockPos) ?: context.player.level().getBlockEntity(blockPos) as? BrassJukeboxBlockEntity ?: return
         be.handle(action, arg)
     }
 }

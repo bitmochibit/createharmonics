@@ -8,6 +8,7 @@ import me.mochibit.createharmonics.content.kinetics.recordPlayer.RecordPlayerRen
 import me.mochibit.createharmonics.content.kinetics.recordPlayer.RecordPlayerVisual
 import me.mochibit.createharmonics.content.kinetics.recordPlayer.andesiteJukebox.AndesiteJukeboxBlockEntity
 import me.mochibit.createharmonics.content.kinetics.recordPlayer.brassJukebox.BrassJukeboxBlockEntity
+import me.mochibit.createharmonics.content.kinetics.recordPlayer.brassJukebox.BrassJukeboxRenderer
 import me.mochibit.createharmonics.content.processing.recordPressBase.RecordPressBaseBlockEntity
 import me.mochibit.createharmonics.content.processing.recordPressBase.RecordPressBaseRenderer
 import me.mochibit.createharmonics.content.uploader.AmethystCatalystBlockEntity
@@ -47,11 +48,11 @@ object ModBlockEntities : Registrable {
                 SimpleBlockEntityVisualizer.Factory { ctx, be, pt ->
                     RecordPlayerVisual(ctx, be, pt)
                 }
-            }, false)
+            }, true)
             .validBlocks(ModBlocks.BRASS_JUKEBOX)
             .renderer {
                 NonNullFunction { ctx ->
-                    RecordPlayerRenderer(ctx)
+                    BrassJukeboxRenderer(ctx)
                 }
             }.register()
 

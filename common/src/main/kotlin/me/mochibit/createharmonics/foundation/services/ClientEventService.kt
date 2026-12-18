@@ -6,6 +6,8 @@ import net.minecraft.client.multiplayer.MultiPlayerGameMode
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.network.Connection
 
+typealias DoCancelEvent = Boolean
+
 /**
  * Client event service
  *
@@ -28,10 +30,20 @@ interface ClientEventService {
      */// client game server
     fun onClientDisconnect(
         listener: (
-                controller: MultiPlayerGameMode?,
-                localPlayer: LocalPlayer?,
-                networkManager: Connection?
-                ) -> Unit
+            controller: MultiPlayerGameMode?, localPlayer: LocalPlayer?, networkManager: Connection?
+        ) -> Unit
+    )
+
+    fun onMouseScroll(
+        listener: (
+            isLeftDown: Boolean,
+            isMiddleDown: Boolean,
+            isRightDown: Boolean,
+            mouseX: Double,
+            mouseY: Double,
+            scrollDeltaX: Double,
+            scrollDeltaY: Double
+        ) -> DoCancelEvent
     )
 
     //gui
@@ -44,13 +56,9 @@ interface ClientEventService {
      * @receiver
      */
     fun onScreenInit(
-        initPhase: EventPhase,
-        listener: (
-                screen: Screen,
-                listenerList: List<GuiEventListener>,
-                addListener: (GuiEventListener) -> Unit,
-                removeListener: (GuiEventListener) -> Unit
-                ) -> Unit
+        initPhase: EventPhase, listener: (
+            screen: Screen, listenerList: List<GuiEventListener>, addListener: (GuiEventListener) -> Unit, removeListener: (GuiEventListener) -> Unit
+        ) -> Unit
     )
 }
 
