@@ -9,16 +9,14 @@ import me.mochibit.createharmonics.audio.effect.environment.AcousticEnvironment
 import me.mochibit.createharmonics.audio.effect.environment.EnvironmentCache
 import me.mochibit.createharmonics.audio.instance.StreamingSoundInstance
 import me.mochibit.createharmonics.audio.player.*
-import me.mochibit.createharmonics.audio.remote.PlaybackSnapshot
 import me.mochibit.createharmonics.audio.remote.AudioEmitter
 import me.mochibit.createharmonics.audio.remote.AudioEmitters
+import me.mochibit.createharmonics.audio.remote.PlaybackSnapshot
 import me.mochibit.createharmonics.audio.remote.toGlobal
 import me.mochibit.createharmonics.config.ServerConfig
 import me.mochibit.createharmonics.content.kinetics.recordPlayer.RecordPlayerBehaviour.RecordPlayerInventory.MAIN_RECORD_SLOT
-import me.mochibit.createharmonics.content.kinetics.recordPlayer.brassJukebox.BrassJukeboxBlockEntity
 import me.mochibit.createharmonics.content.records.EtherealRecordItem
 import me.mochibit.createharmonics.content.records.RecordUtilities
-import me.mochibit.createharmonics.content.records.recordKey
 import me.mochibit.createharmonics.extension.getFacingDirection
 import me.mochibit.createharmonics.foundation.extension.onClient
 import me.mochibit.createharmonics.foundation.extension.onServer
@@ -38,7 +36,6 @@ import net.minecraft.util.RandomSource
 import net.minecraft.world.entity.item.ItemEntity
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
-import net.minecraft.world.level.block.state.properties.DirectionProperty
 import net.minecraft.world.phys.Vec3
 import java.util.*
 import kotlin.math.abs
@@ -82,22 +79,21 @@ class RecordPlayerBehaviour(
         )
     }
 
-    private var _recordPlayerUUID: UUID? = null
-    val recordPlayerUUID: UUID?
-        get() = _recordPlayerUUID
+    var recordPlayerUUID: UUID? = null
+        private set
 
     private fun ensureUUID() {
-        if (_recordPlayerUUID != null) return
+        if (recordPlayerUUID != null) return
         if (be.level?.isClientSide != false) return
-        _recordPlayerUUID = UUID.randomUUID()
+        recordPlayerUUID = UUID.randomUUID()
         be.notifyUpdate()
     }
 
-    private val settings get() = RecordPlayerSettings(be.playbackMode.get(), redstonePower)
+    private val settings get() = RecordPlayerSettings(be.playbackTraits, redstonePower)
     private val maxRange get() = ServerConfig.maxJukeboxSoundRange.get()
 
-    val isStaticPitchMode get() = be.playbackMode.get().isStaticPitch
-    val isPauseMode get() = be.playbackMode.get().isPause
+    val isStaticPitchMode get() = be.playbackTraits.isStaticPitch
+    val isPauseMode get() = be.playbackTraits.isPause
 
     private val currentPitch: Float
         get() = if (isStaticPitchMode) 1f else PitchCurve.RPM.evaluate(be.speed)
@@ -105,34 +101,19 @@ class RecordPlayerBehaviour(
     val soundRadius: Int get() = settings.radius(maxRange).toInt()
 
     @Volatile
-    private var lastActiveVolume: Float = 1f
+    private var heldGain = 1f
 
-    @Volatile
-    var userVolume = 1f
-        private set
-
-
-    fun adjustVolume(steps: Int) {
-        val new = (userVolume + steps * 0.05f).coerceIn(0f, 1f)
-        if (new == userVolume) return
-        userVolume = new
-        be.notifyUpdate()
+    private fun sampleGain(): Float {
+        val state = obtainAudioPlayer()?.state?.value
+        if (playbackState != PlaybackState.PAUSED && (state == PlayerState.PLAYING || state == PlayerState.LOADING))
+            heldGain = settings.gain
+        return heldGain
     }
-
-    val currentVolume: Float
-        get() {
-            val ps = obtainAudioPlayer()?.state?.value
-            if (playbackState == PlaybackState.PAUSED || (ps != PlayerState.PLAYING && ps != PlayerState.LOADING)) return lastActiveVolume
-            return when {
-                settings.isPowered -> settings.volume
-                settings.mode.isPause -> 0f
-                else -> 1f
-            }
-        }
 
     @Volatile
     var userPaused = false
         private set
+
     @Volatile
     var playbackState: PlaybackState = PlaybackState.STOPPED
         private set
@@ -163,9 +144,6 @@ class RecordPlayerBehaviour(
      * Server authoritative playtime clock that is the truth source for the players internal clock
      */
     val clock = PlaytimeClock()
-
-    // Track previous playback mode to detect user changes
-    private var previousPlaybackMode: PlaybackMode? = null
 
     // Track if playback ended naturally (to prevent auto-restart)
     private var playbackEndedNaturally = false
@@ -205,8 +183,9 @@ class RecordPlayerBehaviour(
 
     private var lastEpoch = -1L
 
-    override val isEmitting get() =
-        playbackState == PlaybackState.PLAYING && hasRecord() && recordPlayerUUID != null
+    override val isEmitting
+        get() =
+            playbackState == PlaybackState.PLAYING && hasRecord() && recordPlayerUUID != null
     private val localCenter get() = Vec3.atCenterOf(be.blockPos)
 
     override val position: Vec3
@@ -215,12 +194,10 @@ class RecordPlayerBehaviour(
     override val pitch get() = currentPitch
 
     override val sourceId: UUID get() = recordPlayerUUID ?: UUID(0L, 0L)
-    override val volume: Float
-        get() = userVolume * when {
-            settings.isPowered -> settings.volume
-            settings.mode.isPause -> 0f
-            else -> 1f
-        }
+
+    val currentVolume get() = sampleGain() * be.volumeScale
+
+    override val volume get() = settings.gain * be.volumeScale
 
     private val envCache = EnvironmentCache()
     override val environment: AcousticEnvironment
@@ -232,7 +209,7 @@ class RecordPlayerBehaviour(
         val level = be.level
         if (level == null || !level.isClientSide) return null
 
-        val uuid = _recordPlayerUUID ?: return null
+        val uuid = recordPlayerUUID ?: return null
         val player = AudioPlayerManager.getOrCreate(
             id = uuid.toString(),
             provider = { stream ->
@@ -250,7 +227,7 @@ class RecordPlayerBehaviour(
         player.bindSpatial(
             be,
             clock,
-            BlockEntityAudioContext(be, { currentVolume * userVolume }, { currentPitch }, { settings.radius(maxRange) })
+            BlockEntityAudioContext(be, { currentVolume }, { currentPitch }, { settings.radius(maxRange) })
         )
 
         return player
@@ -262,7 +239,7 @@ class RecordPlayerBehaviour(
 
     private fun ensureSession() {
         if (session != null) return
-        val id = _recordPlayerUUID?.toString() ?: return
+        val id = recordPlayerUUID?.toString() ?: return
         session = PlaybackSessions.acquire(id, this, clock)
     }
 
@@ -296,9 +273,7 @@ class RecordPlayerBehaviour(
             if (shouldRestartOnNextTick) {
                 shouldRestartOnNextTick = false
                 if (hasRecord() && abs(be.speed) > 0f) {
-                    updatePlaybackState(PlaybackState.PLAYING, force = true)
-                    audioPlayCount += 1
-                    pendingRecordUse = true
+                    beginPlay()
                 }
                 return@onServer
             }
@@ -308,9 +283,6 @@ class RecordPlayerBehaviour(
         level.onClient { level, virtual ->
             clock.rate = currentPitch.toDouble()
             obtainAudioPlayer()?.tick()
-            if (playbackState == PlaybackState.PLAYING) {
-                lastActiveVolume = currentVolume
-            }
         }
     }
 
@@ -320,6 +292,7 @@ class RecordPlayerBehaviour(
                 userPaused = true
                 pausePlayer()
             }
+
             playbackState == PlaybackState.STOPPED && hasRecord() -> restart()
             userPaused -> {
                 userPaused = false
@@ -339,15 +312,12 @@ class RecordPlayerBehaviour(
             if (hasRecord()) return
             userPaused = false
         }
-        val mode = be.playbackMode.get()
-        val modeChanged = previousPlaybackMode != mode
-        previousPlaybackMode = mode
         val hadDisc = hasRecord()
 
-        val d = PlaybackPolicy.decide(
+        val d = be.playbackPolicy.resolve(
             PlaybackInputs(
-                hadDisc, abs(be.speed) > 0f, mode.isPause, redstonePower, playbackState,
-                modeChanged, playbackEndedNaturally, speedInterrupted, currentlyLooping,
+                hadDisc, abs(be.speed) > 0f, redstonePower, playbackState,
+                playbackEndedNaturally, speedInterrupted, currentlyLooping,
             )
         )
         currentlyLooping = d.looping
@@ -395,11 +365,7 @@ class RecordPlayerBehaviour(
                     val itemStack = (result as RecordUtilities.RecordUseResult.Broken).dropStack.copy()
 
                     val facing = be.blockState.getFacingDirection()
-                    val dropPos = Vec3.atCenterOf(be.blockPos).add(
-                        facing.stepX * 0.7,
-                        facing.stepY * 0.7,
-                        facing.stepZ * 0.7,
-                    )
+                    val dropPos = frontOf(facing)
 
                     level.playSound(null, be.blockPos, SoundEvents.ITEM_BREAK, SoundSource.PLAYERS, .7f, 1.7f)
                     level.playSound(null, be.blockPos, SoundEvents.SMALL_AMETHYST_BUD_BREAK, SoundSource.PLAYERS)
@@ -421,6 +387,8 @@ class RecordPlayerBehaviour(
             }
         }
     }
+
+    private fun frontOf(facing: Direction) = Vec3.atCenterOf(be.blockPos).relative(facing, 0.7)
 
     private fun tryEjectOutputSlot(
         stack: ItemStack,
@@ -533,11 +501,7 @@ class RecordPlayerBehaviour(
      *
      * @return the ethereal record item
      */
-    fun getRecordItem(): EtherealRecordItem? {
-        val recordStack = getRecord()
-        if (recordStack.isEmpty || recordStack.item !is EtherealRecordItem) return null
-        return recordStack.item as EtherealRecordItem
-    }
+    fun getRecordItem() = getRecord().item as? EtherealRecordItem
 
     /**
      * Starts the player
@@ -554,11 +518,15 @@ class RecordPlayerBehaviour(
             }
 
             else -> {
-                updatePlaybackState(PlaybackState.PLAYING, force = true)
-                audioPlayCount += 1
-                pendingRecordUse = true
+                beginPlay()
             }
         }
+    }
+
+    private fun beginPlay() {
+        updatePlaybackState(PlaybackState.PLAYING, force = true)
+        audioPlayCount += 1
+        pendingRecordUse = true
     }
 
     /**
@@ -630,7 +598,7 @@ class RecordPlayerBehaviour(
             be.level?.onClient { _, _ -> AudioPlayerManager.release(uuidStr) }
         }
 
-        be.level?.onServer { it ->
+        be.level?.onServer {
             AudioEmitters.unregister(it, this)
         }
 
@@ -657,7 +625,7 @@ class RecordPlayerBehaviour(
     ) {
         compound.put("Inventory", itemHandler.serializeNBT(registries))
         NBTHelper.writeEnum(compound, "PlaybackState", playbackState)
-        _recordPlayerUUID?.let {
+        recordPlayerUUID?.let {
             compound.putUUID("RecordPlayerUUID", it)
         }
 
@@ -673,8 +641,6 @@ class RecordPlayerBehaviour(
         compound.putLong("Epoch", epoch)
 
         compound.putBoolean("UserPaused", userPaused)
-
-        compound.putFloat("UserVolume", userVolume)
 
         audioPlayingTitle?.let {
             compound.putString("AudioPlayingTitle", it)
@@ -700,7 +666,7 @@ class RecordPlayerBehaviour(
 
         if (compound.contains("RecordPlayerUUID")) {
             val loadedUUID = compound.getUUID("RecordPlayerUUID")
-            _recordPlayerUUID = loadedUUID
+            recordPlayerUUID = loadedUUID
         }
 
         if (compound.contains("SpeedInterrupted")) {
@@ -709,10 +675,6 @@ class RecordPlayerBehaviour(
 
         if (compound.contains("UserPaused")) {
             userPaused = compound.getBoolean("UserPaused")
-        }
-
-        if (compound.contains("UserVolume")) {
-            userVolume = compound.getFloat("UserVolume")
         }
 
         compound.updateClock(clock)
@@ -733,7 +695,6 @@ class RecordPlayerBehaviour(
                 lastSeenSeek = seekCount
 
                 RecordPlayerHooks.notifyClient(level, pos, newState == PlaybackState.PLAYING)
-                if (newState == PlaybackState.PAUSED) lastActiveVolume = currentVolume
 
                 if (seekPending && newState != PlaybackState.STOPPED && player.state.value != PlayerState.STOPPED) {
                     player.seek(clock.currentPlaytime)
@@ -747,7 +708,14 @@ class RecordPlayerBehaviour(
                         player.state.value == PlayerState.PLAYING
                 lastEpoch = newEpoch
 
-                ClientPlaybackController.apply(player, newState, level, ::getRecord, clock.currentPlaytime, restart = restartNeeded)
+                ClientPlaybackController.apply(
+                    player,
+                    newState,
+                    level,
+                    ::getRecord,
+                    clock.currentPlaytime,
+                    restart = restartNeeded
+                )
             }
             playbackState = newState
         }
@@ -758,27 +726,15 @@ class RecordPlayerBehaviour(
         }
     }
 
-    /**
-     * On playback end
-     *
-     * @param failure
-     */
+
     fun onPlaybackEnd(failure: Boolean = false) {
         if (failure) {
             shouldRestartOnNextTick = true
             return
         }
         if (be.onTrackEnded()) return
-        val isFullyPowered = this.redstonePower == 15
-
-        if (isFullyPowered) {
-            playbackEndedNaturally = false
-            updatePlaybackState(PlaybackState.STOPPED, force = true)
-            shouldRestartOnNextTick = true
-        } else {
-            playbackEndedNaturally = true
-            updatePlaybackState(PlaybackState.STOPPED, force = true)
-        }
+        playbackEndedNaturally = true
+        updatePlaybackState(PlaybackState.STOPPED, force = true)
     }
 
     private fun onAudioTitleUpdate(audioTitle: String) {

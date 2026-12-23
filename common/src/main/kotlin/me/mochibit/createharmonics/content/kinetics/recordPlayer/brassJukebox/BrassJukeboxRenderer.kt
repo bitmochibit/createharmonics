@@ -2,9 +2,9 @@ package me.mochibit.createharmonics.content.kinetics.recordPlayer.brassJukebox
 
 import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.math.Axis
-import com.simibubi.create.AllPartialModels
 import com.simibubi.create.foundation.blockEntity.renderer.SafeBlockEntityRenderer
 import me.mochibit.createharmonics.content.kinetics.recordPlayer.PlaybackState
+import me.mochibit.createharmonics.foundation.blockbutton.BlockOrientation
 import me.mochibit.createharmonics.foundation.registry.ModPartialModels
 import net.createmod.catnip.render.CachedBuffers
 import net.createmod.catnip.render.SuperByteBuffer
@@ -17,8 +17,7 @@ class BrassJukeboxRenderer(
     val context: BlockEntityRendererProvider.Context
 ): SafeBlockEntityRenderer<BrassJukeboxBlockEntity>() {
     companion object {
-        private const val KNOB_X = 4.25 / 16
-        private const val KNOB_Y = 4.0 / 16
+        private val knobPivot = BrassJukeboxBlock.VOLUME.area.center
     }
 
     override fun renderSafe(
@@ -29,18 +28,17 @@ class BrassJukeboxRenderer(
         light: Int,
         overlay: Int
     ) {
-        renderControls(be, ms, bufferSource, light)
+        renderControls(be, partialTicks, ms, bufferSource, light)
     }
 
-    fun renderControls(be: BrassJukeboxBlockEntity, ms: PoseStack, buffer: MultiBufferSource, light: Int) {
+    fun renderControls(be: BrassJukeboxBlockEntity, partialTicks: Float, ms: PoseStack, buffer: MultiBufferSource, light: Int) {
         val state = be.blockState
         val vc = buffer.getBuffer(RenderType.cutout())
         val behaviour = be.playerBehaviour
+        val knobAngle = be.knobAngle
 
         ms.pushPose()
-        ms.translate(0.5, 0.0, 0.5)
-        ms.mulPose(Axis.YP.rotationDegrees(JukeboxOrientation.poseDegrees(state.getValue(BlockStateProperties.HORIZONTAL_FACING))))
-        ms.translate(-0.5, 0.0, -0.5)
+        BlockOrientation.rotate(ms, state.getValue(BlockStateProperties.HORIZONTAL_FACING))
 
         ms.pushPose()
         if (behaviour.playbackState == PlaybackState.PLAYING) ms.translate(0.0, 0.0, 0.5 / 16)
@@ -50,14 +48,13 @@ class BrassJukeboxRenderer(
         ms.popPose()
 
         ms.pushPose()
-        ms.translate(KNOB_X, KNOB_Y, 0.0)
-        ms.mulPose(Axis.ZP.rotationDegrees(behaviour.userVolume * 270f))
-        ms.translate(-KNOB_X, -KNOB_Y, 0.0)
+        ms.translate(knobPivot.x, knobPivot.y, 0.0)
+        ms.mulPose(Axis.ZP.rotationDegrees(knobAngle.getValue(partialTicks)))
+        ms.translate(-knobPivot.x, -knobPivot.y, 0.0)
         CachedBuffers.partial(ModPartialModels.brassJukeboxVolumeKnob, state)
             .light<SuperByteBuffer>(light)
             .renderInto(ms, vc)
         ms.popPose()
-
         ms.popPose()
     }
 }

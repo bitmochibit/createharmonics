@@ -3,6 +3,8 @@ package me.mochibit.createharmonics.content.kinetics.recordPlayer.brassJukebox
 import com.simibubi.create.content.logistics.BigItemStack
 import com.simibubi.create.content.logistics.packagerLink.LogisticallyLinkedBehaviour
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour
+import me.mochibit.createharmonics.content.kinetics.recordPlayer.PlaybackInputs
+import me.mochibit.createharmonics.content.kinetics.recordPlayer.PlaybackPolicy
 import me.mochibit.createharmonics.content.kinetics.recordPlayer.PlaybackState
 import me.mochibit.createharmonics.content.kinetics.recordPlayer.RecordPlayerBehaviour.RecordPlayerInventory
 import me.mochibit.createharmonics.content.kinetics.recordPlayer.RecordPlayerBehaviour.RecordPlayerInventory.MAIN_RECORD_SLOT
@@ -14,8 +16,11 @@ import me.mochibit.createharmonics.content.records.EtherealRecordItem
 import me.mochibit.createharmonics.content.records.RecordKey
 import me.mochibit.createharmonics.content.records.RecordUtilities
 import me.mochibit.createharmonics.content.records.recordKey
+import me.mochibit.createharmonics.foundation.extension.onClient
+import me.mochibit.createharmonics.foundation.extension.onServer
 import me.mochibit.createharmonics.foundation.inventory.InventorySpec
 import me.mochibit.createharmonics.foundation.network.packet.JukeboxAction
+import net.createmod.catnip.animation.LerpedFloat
 import net.minecraft.core.BlockPos
 import net.minecraft.core.HolderLookup
 import net.minecraft.nbt.CompoundTag
@@ -25,6 +30,16 @@ import net.minecraft.nbt.Tag
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.block.entity.BlockEntityType
 import net.minecraft.world.level.block.state.BlockState
+
+object BrassPlaybackPolicy : PlaybackPolicy {
+    override fun decide(i: PlaybackInputs) = with(i) {
+        when (state) {
+            PlaybackState.STOPPED if !endedNaturally -> play()
+            PlaybackState.PAUSED -> play().copy(speedInterrupted = false)
+            else -> unchanged()
+        }
+    }
+}
 
 enum class LoopMode { OFF, TRACK, PLAYLIST }
 
@@ -37,7 +52,9 @@ class BrassJukeboxBlockEntity(
     state: BlockState,
 ) : RecordPlayerBlockEntity(type, pos, state, SPEC) {
 
-    private lateinit var network: RecordNetwork
+    override val playbackPolicy: PlaybackPolicy = BrassPlaybackPolicy
+
+    private lateinit var recordNetwork: RecordNetwork
 
     var jukeboxName = ""
         private set
@@ -47,6 +64,11 @@ class BrassJukeboxBlockEntity(
 
     var loopMode = LoopMode.OFF
         private set
+
+    var userVolume = 1f
+        private set
+
+    override val volumeScale get() = userVolume
 
     /**
      * playback queue, and the jukebox will reproduce audio in the same order they're inserted in this set
@@ -60,28 +82,41 @@ class BrassJukeboxBlockEntity(
     val currentKey: RecordKey?
         get() = playerBehaviour.getRecord().takeIf { !it.isEmpty }?.recordKey()
 
+    val knobAngle: LerpedFloat = LerpedFloat.linear()
+    private var knobInitialized = false
+
     override fun addBehaviours(behaviours: MutableList<BlockEntityBehaviour>) {
         super.addBehaviours(behaviours)
         val link = LogisticallyLinkedBehaviour(this, false)
         behaviours.add(link)
-        network = LogisticsRecordNetwork(link)
+        recordNetwork = LogisticsRecordNetwork(link)
     }
 
     override fun tick() {
         super.tick()
-        if (level?.isClientSide != false) return
-        val key = pendingPlayKey ?: return
-
-        val slot = localSlotOf(key)
-        when {
-            slot != null -> {
-                pendingPlayKey = null
-                moveToPlayer(slot)
-                notifyUpdate()
+        level?.onClient { _, _ ->
+            val target = userVolume * 270.0
+            if (!knobInitialized) {
+                knobAngle.startWithValue(target)
+                knobInitialized = true
             }
-            ++pendingTicks > PENDING_TIMEOUT_TICKS -> {
-                pendingPlayKey = null
-                notifyUpdate()
+            knobAngle.chase(target, 0.4, LerpedFloat.Chaser.EXP)
+            knobAngle.tickChaser()
+        }
+        level?.onServer { serverLevel ->
+            val key = pendingPlayKey ?: return@onServer
+
+            val slot = localSlotOf(key)
+            when {
+                slot != null -> {
+                    pendingPlayKey = null
+                    moveToPlayer(slot)
+                    notifyUpdate()
+                }
+                ++pendingTicks > PENDING_TIMEOUT_TICKS -> {
+                    pendingPlayKey = null
+                    notifyUpdate()
+                }
             }
         }
     }
@@ -122,9 +157,15 @@ class BrassJukeboxBlockEntity(
                 onPlaylistChanged()
             }
             JukeboxAction.VOLUME -> {
-                arg.toIntOrNull()?.let { playerBehaviour.adjustVolume(it.coerceIn(-1, 1)) }
+                arg.toIntOrNull()?.let { adjustVolume(it.coerceIn(-1, 1)) }
             }
         }
+    }
+    private fun adjustVolume(steps: Int) {
+        val new = (userVolume + steps * 0.05f).coerceIn(0f, 1f)
+        if (new == userVolume) return
+        userVolume = new
+        notifyUpdate()
     }
 
     override fun onTrackEnded(): Boolean {
@@ -168,7 +209,7 @@ class BrassJukeboxBlockEntity(
         notifyUpdate()
     }
 
-    fun networkSnapshot(): List<BigItemStack> = network.available().take(MAX_SNAPSHOT_SIZE)
+    fun networkSnapshot(): List<BigItemStack> = recordNetwork.available().take(MAX_SNAPSHOT_SIZE)
 
     private fun isActive() =
         playerBehaviour.playbackState != PlaybackState.STOPPED || pendingPlayKey != null
@@ -179,7 +220,7 @@ class BrassJukeboxBlockEntity(
     }
 
     private fun queue(): List<RecordKey> {
-        val available = (pool().map { it.second } + network.available().map { it.stack })
+        val available = (pool().map { it.second } + recordNetwork.available().map { it.stack })
             .filter { (it.item as? EtherealRecordItem)?.isRecordBroken() == false }
             .mapNotNull { stack -> stack.recordKey()?.let { it to stack } }
             .distinctBy { it.first }
@@ -214,8 +255,8 @@ class BrassJukeboxBlockEntity(
             pendingPlayKey = null
             moveToPlayer(slot)
         } else {
-            val remote = network.available().firstOrNull { it.stack.recordKey() == key }?.stack ?: return
-            if (!network.request(remote, jukeboxName)) return
+            val remote = recordNetwork.available().firstOrNull { it.stack.recordKey() == key }?.stack ?: return
+            if (!recordNetwork.request(remote, jukeboxName)) return
             pendingPlayKey = key
             pendingTicks = 0
         }
@@ -240,6 +281,7 @@ class BrassJukeboxBlockEntity(
         tag.putString(NAME_KEY, jukeboxName)
         pendingPlayKey?.let { tag.putString(PENDING_KEY, it.id) }
         tag.putInt(LOOP_KEY, loopMode.ordinal)
+        tag.putFloat(USER_VOLUME_KEY, userVolume)
         tag.put(PLAYLIST_KEY, ListTag().also { list -> playlist.forEach { list.add(StringTag.valueOf(it.id)) } })
     }
 
@@ -248,6 +290,7 @@ class BrassJukeboxBlockEntity(
         jukeboxName = tag.getString(NAME_KEY)
         pendingPlayKey = if (tag.contains(PENDING_KEY)) RecordKey(tag.getString(PENDING_KEY)) else null
         loopMode = LoopMode.entries.getOrElse(tag.getInt(LOOP_KEY)) { LoopMode.OFF }
+        if (tag.contains(USER_VOLUME_KEY)) userVolume = tag.getFloat(USER_VOLUME_KEY)
         playlist.clear()
         val list = tag.getList(PLAYLIST_KEY, Tag.TAG_STRING.toInt())
         for (i in 0 until list.size) playlist.add(RecordKey(list.getString(i)))
@@ -264,6 +307,8 @@ class BrassJukeboxBlockEntity(
         const val PENDING_KEY = "PendingPlayKey"
         const val LOOP_KEY = "LoopMode"
         const val PLAYLIST_KEY = "Playlist"
+
+        const val USER_VOLUME_KEY = "UserVolume"
 
         val SPEC: InventorySpec = RecordPlayerInventory.SpecBasis.copy(
             size = STORAGE_START + STORAGE_SLOTS,

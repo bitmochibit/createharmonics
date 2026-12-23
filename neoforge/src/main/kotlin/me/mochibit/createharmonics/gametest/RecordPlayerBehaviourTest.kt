@@ -4,6 +4,7 @@ import com.simibubi.create.content.logistics.depot.DepotBlockEntity
 import me.mochibit.createharmonics.CreateHarmonicsMod.MOD_ID
 import me.mochibit.createharmonics.content.kinetics.recordPlayer.PlaybackMode
 import me.mochibit.createharmonics.content.kinetics.recordPlayer.RecordPlayerBlockEntity
+import me.mochibit.createharmonics.content.kinetics.recordPlayer.andesiteJukebox.AndesiteJukeboxBlockEntity
 import me.mochibit.createharmonics.content.records.EtherealRecordItem
 import me.mochibit.createharmonics.content.records.RecordType
 import me.mochibit.createharmonics.foundation.registry.ModItems
@@ -90,10 +91,13 @@ class RecordPlayerBehaviourTest {
 
         val recordItem = ModItems etherealRecord RecordType.BRASS
         val playerPos = fromOrigin(0, 1, 0)
-        val playerBe = helper.getBlockEntity(playerPos) as? RecordPlayerBlockEntity
+        val playerBe = helper.getBlockEntity(playerPos) as? AndesiteJukeboxBlockEntity
             ?: return helper.fail("Record Player not found!")
         val playerBehaviour = playerBe.playerBehaviour
-        playerBehaviour.be.playbackMode.value = PlaybackMode.PAUSE.ordinal
+        val modalBehaviour = playerBe.modeBehaviour
+
+        modalBehaviour.value = PlaybackMode.PAUSE.ordinal
+
         playerBehaviour.insertRecord(ItemStack(recordItem))
 
         helper.runAfterDelay(600) {

@@ -49,14 +49,18 @@ abstract class RecordPlayerBlockEntity(
     lateinit var playerBehaviour: RecordPlayerBehaviour
         private set
 
-    lateinit var playbackMode: ScrollOptionBehaviour<PlaybackMode>
-        private set
+
+    open val playbackTraits: PlaybackTraits get() = PlaybackTraits.Default
+    abstract val playbackPolicy: PlaybackPolicy
 
     var visualSpeed = 0f
     private val visualSpeedSmoothFactor = 0.1f
 
     private var accumulatedRotation = 0.0
     private var previousRotation = 0.0
+
+    open val volumeScale: Float get() = 1f
+
 
     override fun tick() {
         super.tick()
@@ -85,19 +89,6 @@ abstract class RecordPlayerBlockEntity(
         playerBehaviour = RecordPlayerBehaviour(this)
         behaviours.add(playerBehaviour)
         behaviours.add(DirectBeltInputBehaviour(this).allowingBeltFunnels())
-
-        playbackMode =
-            ScrollOptionBehaviour(
-                PlaybackMode::class.java,
-                Component.translatable("createharmonics.record_player.playback_mode"),
-                this,
-                RecordPlayerValueBoxTransform { blockState, direction ->
-                    val axis: Direction.Axis = direction.axis
-                    val beAxis: Direction.Axis = (blockState.block as? KineticBlock)?.getRotationAxis(blockState) ?: direction.axis
-                    beAxis !== axis
-                },
-            )
-        behaviours.add(playbackMode)
     }
 
     override fun clearContent() {

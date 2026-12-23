@@ -1,8 +1,10 @@
 package me.mochibit.createharmonics.content.kinetics.recordPlayer.brassJukebox
 
  import me.mochibit.createharmonics.content.kinetics.recordPlayer.HorizontalRecordPlayerBlock
- import me.mochibit.createharmonics.content.kinetics.recordPlayer.JukeboxControl
- import me.mochibit.createharmonics.content.kinetics.recordPlayer.RecordPlayerBlockEntity
+ import me.mochibit.createharmonics.foundation.blockbutton.BlockButton
+ import me.mochibit.createharmonics.foundation.blockbutton.ButtonContext
+ import me.mochibit.createharmonics.foundation.blockbutton.ModelBox
+ import me.mochibit.createharmonics.foundation.locale.ModLang
  import me.mochibit.createharmonics.foundation.network.packet.JukeboxAction
  import me.mochibit.createharmonics.foundation.registry.ModBlockEntities
  import net.minecraft.core.BlockPos
@@ -26,36 +28,63 @@ package me.mochibit.createharmonics.content.kinetics.recordPlayer.brassJukebox
  * @constructor
  * @param properties
  */
-class BrassJukeboxBlock(properties: Properties) : HorizontalRecordPlayerBlock<BrassJukeboxBlockEntity>(properties) {
-    companion object {
-        private val BODY = floatArrayOf(0f, 0f, 0f, 16f, 16f, 16f)
-    }
+class BrassJukeboxBlock(properties: Properties) :
+    HorizontalRecordPlayerBlock<BrassJukeboxBlockEntity>(properties) {
 
-    override fun getBlockEntityType(): BlockEntityType<out BrassJukeboxBlockEntity> = ModBlockEntities.BRASS_JUKEBOX.get()
-    override fun getBlockEntityClass(): Class<BrassJukeboxBlockEntity> = BrassJukeboxBlockEntity::class.java
+    override val buttons get() = BUTTONS
+
+    override fun getBlockEntityType(): BlockEntityType<out BrassJukeboxBlockEntity> =
+        ModBlockEntities.BRASS_JUKEBOX.get()
+
+    override fun getBlockEntityClass() = BrassJukeboxBlockEntity::class.java
 
     override fun hasShaftTowards(world: LevelReader, pos: BlockPos, state: BlockState, face: Direction) =
         face == Direction.DOWN
-
-    override fun modelBoxes(): List<FloatArray> = listOf(BODY)
-
-    override fun pressControl(state: BlockState, level: Level, pos: BlockPos, player: Player, hit: BlockHitResult): Boolean {
-        if (JukeboxControl.at(state, hit) != JukeboxControl.PLAY_PAUSE) return false
-        if (!level.isClientSide) {
-            (level.getBlockEntity(pos) as? BrassJukeboxBlockEntity)?.handle(JukeboxAction.TOGGLE_PAUSE, "")
-            level.playSound(null, pos, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS, 0.3f, 0.6f)
-        }
-        return true
-    }
 
     override fun useRecord(
         stack: ItemStack, state: BlockState, level: Level, pos: BlockPos,
         player: Player, hand: InteractionHand, hit: BlockHitResult,
     ): ItemInteractionResult = BrassJukeboxInteraction.useItemOn(stack, level, pos, player)
 
-    override fun useWithoutItem(state: BlockState, level: Level, pos: BlockPos, player: Player, hit: BlockHitResult): InteractionResult =
-        if (pressControl(state, level, pos, player, hit)) InteractionResult.sidedSuccess(level.isClientSide)
-        else BrassJukeboxInteraction.open(level, pos, player)
-}
+    override fun useWithoutItem(
+        state: BlockState, level: Level, pos: BlockPos, player: Player, hit: BlockHitResult,
+    ): InteractionResult = BrassJukeboxInteraction.open(level, pos, player)
 
+    companion object {
+        val PLAY_PAUSE = BlockButton(
+            id = "play_pause",
+            area = ModelBox(10.0, 3.0, 0.0, 13.0, 6.0, 1.0),
+            onPress = { jukebox?.handle(JukeboxAction.TOGGLE_PAUSE, "") },
+            tooltip = {
+                listOf(
+                    ModLang.translate("brass_jukebox.button.play").component(),
+                    ModLang.translate("brass_jukebox.button.play.tip").component()
+                )
+            },
+        )
+
+        val VOLUME = BlockButton(
+            id = "volume",
+            area = ModelBox(3.0, 3.0, 0.0, 6.0, 6.0, 1.0),
+            tooltip = {
+                listOf(
+                    ModLang.translate("brass_jukebox.button.volume").component(),
+                    ModLang.translate("brass_jukebox.button.volume.tip").component()
+                )
+            },
+            onScroll = { steps ->
+                jukebox?.let { be ->
+                    val before = be.userVolume
+                    be.handle(JukeboxAction.VOLUME, steps.toString())
+                    be.userVolume != before
+                } ?: false
+            },
+        )
+
+        private val BUTTONS = listOf(PLAY_PAUSE, VOLUME)
+
+        private val ButtonContext.jukebox
+            get() = level.getBlockEntity(pos) as? BrassJukeboxBlockEntity
+    }
+}
 

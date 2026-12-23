@@ -1476,8 +1476,8 @@
 						"axis": "y",
 						"origin": [
 							8,
-							8.5,
-							8
+							15.5,
+							11
 						]
 					},
 					"faces": {
@@ -1619,7 +1619,7 @@
 					],
 					"to": [
 						14,
-						6,
+						7,
 						1
 					],
 					"rotation": {
@@ -1635,7 +1635,7 @@
 						"north": {
 							"uv": [
 								0.25,
-								1.25,
+								1.125,
 								1.75,
 								2
 							],
@@ -1644,7 +1644,7 @@
 						"south": {
 							"uv": [
 								0.25,
-								1.25,
+								1.125,
 								1.75,
 								2
 							],
@@ -1653,9 +1653,9 @@
 						"up": {
 							"uv": [
 								1.75,
-								1.25,
+								1.125,
 								0.25,
-								1.375
+								1.25
 							],
 							"texture": "#0"
 						},
@@ -1673,7 +1673,7 @@
 			]
 		},
 		"glass": {
-			"render_type": "minecraft:translucent",
+			"render_type": "minecraft:cutout_mipped",
 			"textures": {
 				"0": "createharmonics:block/brass_jukebox/brass_jukebox"
 			},

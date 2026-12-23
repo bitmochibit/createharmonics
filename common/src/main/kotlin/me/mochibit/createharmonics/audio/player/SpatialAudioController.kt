@@ -17,9 +17,9 @@ import kotlin.time.Duration.Companion.seconds
  * @constructor Creates a new SpatialAudioController
  */
 class SpatialAudioController {
-    val masterVolume = FloatInterpolator(1f, 4.0.seconds)
-    val masterPitch = FloatInterpolator(1f, 4.0.seconds)
-    val masterRadius = FloatInterpolator(1f, 4.0.seconds)
+    val masterVolume = FloatInterpolator(1f, .5.seconds)
+    val masterPitch = FloatInterpolator(1f, 2.0.seconds)
+    val masterRadius = FloatInterpolator(1f, 1.seconds)
 
     val underwaterFilter = EffectPreset.UnderwaterFilter()
     val reverberator = EffectPreset.Reverberator()
